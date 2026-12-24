@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { GitBranch, MapPin, Plus, Trash2 } from 'lucide-react';
 import api from '../api/client';
+import ConfirmModal from '../components/ConfirmModal';
 import StatusBadge from '../components/StatusBadge';
 
 const INITIAL_FORM = {
@@ -14,6 +15,20 @@ const INITIAL_FORM = {
   maxPressureBar: 6.0,
 };
 
+function formatDeleteError(err) {
+  if (!err.response) {
+    return 'Network connection error. Please verify the backend server is running.';
+  }
+  const status = err.response.status;
+  const serverMsg = err.response.data?.error;
+  if (status === 401) return 'Your session has expired. Please sign in again.';
+  if (status === 403) return 'You do not have permission to delete this pipeline.';
+  if (status === 404) return 'Pipeline not found or already deleted.';
+  if (status === 400) return serverMsg || 'Invalid pipeline ID.';
+  if (status >= 500) return 'Server error while deleting pipeline. Please try again.';
+  return serverMsg || 'Failed to delete pipeline.';
+}
+
 export default function PipelinesPage() {
   const [pipelines, setPipelines] = useState([]);
   const [zones, setZones] = useState([]);
@@ -22,6 +37,10 @@ export default function PipelinesPage() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [pipeToDelete, setPipeToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -54,6 +73,7 @@ export default function PipelinesPage() {
   const handleCreate = async (e) => {
     e.preventDefault();
     setError('');
+    setSuccess('');
     try {
       await api.post('/pipelines', {
         ...form,
@@ -63,19 +83,48 @@ export default function PipelinesPage() {
         maxPressureBar: Number(form.maxPressureBar),
       });
       setForm({ ...INITIAL_FORM, zoneId: zones[0]?._id || '' });
+      setSuccess('Pipeline registered successfully.');
       load();
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to create pipeline');
     }
   };
 
-  const handleDelete = async (id) => {
+  const openDeleteModal = (pipeline) => {
+    setError('');
+    setSuccess('');
+    setDeleteError('');
+    setPipeToDelete(pipeline);
+  };
+
+  const closeDeleteModal = () => {
+    if (deleting) return;
+    setDeleteError('');
+    setPipeToDelete(null);
+  };
+
+  const confirmDelete = async () => {
+    if (!pipeToDelete || deleting) return;
+    if (!pipeToDelete._id) {
+      setDeleteError('Invalid pipeline ID.');
+      return;
+    }
+
+    setDeleting(true);
+    setDeleteError('');
+
     try {
-      await api.delete(`/pipelines/${id}`);
-      if (selectedPipe?._id === id) setSelectedPipe(null);
-      load();
+      await api.delete(`/pipelines/${pipeToDelete._id}`);
+      const deletedId = pipeToDelete._id;
+      const deletedLabel = `${pipeToDelete.pipelineCode} — ${pipeToDelete.name}`;
+      setPipelines((prev) => prev.filter((item) => item._id !== deletedId));
+      if (selectedPipe?._id === deletedId) setSelectedPipe(null);
+      setPipeToDelete(null);
+      setSuccess(`Pipeline "${deletedLabel}" deleted successfully.`);
     } catch (err) {
-      setError(err.response?.data?.error || 'Delete failed');
+      setDeleteError(formatDeleteError(err));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -100,6 +149,7 @@ export default function PipelinesPage() {
       </header>
 
       {error && <div className="error-banner">{error}</div>}
+      {success && <div className="success-banner">{success}</div>}
 
       <div className="grid-2">
         <div className="card">
@@ -277,7 +327,12 @@ export default function PipelinesPage() {
                   <td>{p.diameterMm} mm</td>
                   <td><StatusBadge value={p.status} /></td>
                   <td>
-                    <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDelete(p._id)}>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      disabled={deleting && pipeToDelete?._id === p._id}
+                      onClick={() => openDeleteModal(p)}
+                    >
                       <Trash2 size={14} /> Delete
                     </button>
                   </td>
@@ -287,6 +342,19 @@ export default function PipelinesPage() {
           </table>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(pipeToDelete)}
+        title="Delete Pipeline?"
+        subjectLabel="Pipeline"
+        subjectName={pipeToDelete ? `${pipeToDelete.pipelineCode} — ${pipeToDelete.name}` : ''}
+        warningText="This action cannot be undone."
+        confirmLabel="Delete Pipeline"
+        loading={deleting}
+        error={deleteError}
+        onConfirm={confirmDelete}
+        onCancel={closeDeleteModal}
+      />
     </div>
   );
 }

@@ -9,6 +9,6 @@ router.get('/', zoneController.list);
 router.get('/:id', zoneController.getById);
 router.post('/', authorize('admin', 'engineer'), zoneController.create);
 router.put('/:id', authorize('admin', 'engineer'), zoneController.update);
-router.delete('/:id', authorize('admin'), zoneController.remove);
+router.delete('/:id', zoneController.remove);
 
 module.exports = router;

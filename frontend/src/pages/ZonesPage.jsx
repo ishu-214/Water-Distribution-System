@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { MapPin, Plus, Trash2 } from 'lucide-react';
 import api from '../api/client';
+import ConfirmModal from '../components/ConfirmModal';
 import StatusBadge from '../components/StatusBadge';
 
 const INITIAL_FORM = {
@@ -13,11 +14,29 @@ const INITIAL_FORM = {
   status: 'normal',
 };
 
+function formatDeleteError(err) {
+  if (!err.response) {
+    return 'Network connection error. Please verify the backend server is running.';
+  }
+  const status = err.response.status;
+  const serverMsg = err.response.data?.error;
+  if (status === 401) return 'Your session has expired. Please sign in again.';
+  if (status === 403) return 'You do not have permission to delete this distribution zone.';
+  if (status === 404) return 'Distribution zone not found or already deleted.';
+  if (status === 400) return serverMsg || 'Invalid zone ID.';
+  if (status >= 500) return 'Server error while deleting distribution zone. Please try again.';
+  return serverMsg || 'Failed to delete distribution zone.';
+}
+
 export default function ZonesPage() {
   const [zones, setZones] = useState([]);
   const [form, setForm] = useState(INITIAL_FORM);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [zoneToDelete, setZoneToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   const load = () => {
     setLoading(true);
@@ -35,26 +54,56 @@ export default function ZonesPage() {
   const handleCreate = async (e) => {
     e.preventDefault();
     setError('');
+    setSuccess('');
     try {
-      await api.post('/zones', {
+      const { data } = await api.post('/zones', {
         ...form,
         populationServed: Number(form.populationServed),
         areaSqKm: Number(form.areaSqKm),
         targetPressureBar: Number(form.targetPressureBar),
       });
       setForm(INITIAL_FORM);
-      load();
+      setZones((prev) => [data, ...prev]);
+      setSuccess(`Distribution zone "${data.name}" created successfully.`);
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to create zone');
     }
   };
 
-  const handleDelete = async (id) => {
+  const openDeleteModal = (zone) => {
+    setError('');
+    setSuccess('');
+    setDeleteError('');
+    setZoneToDelete(zone);
+  };
+
+  const closeDeleteModal = () => {
+    if (deleting) return;
+    setDeleteError('');
+    setZoneToDelete(null);
+  };
+
+  const confirmDelete = async () => {
+    if (!zoneToDelete || deleting) return;
+    if (!zoneToDelete._id) {
+      setDeleteError('Invalid zone ID.');
+      return;
+    }
+
+    setDeleting(true);
+    setDeleteError('');
+
     try {
-      await api.delete(`/zones/${id}`);
-      load();
+      await api.delete(`/zones/${zoneToDelete._id}`);
+      const deletedName = zoneToDelete.name;
+      const deletedId = zoneToDelete._id;
+      setZones((prev) => prev.filter((item) => item._id !== deletedId));
+      setZoneToDelete(null);
+      setSuccess(`Distribution zone "${deletedName}" deleted successfully.`);
     } catch (err) {
-      setError(err.response?.data?.error || 'Delete failed');
+      setDeleteError(formatDeleteError(err));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -68,6 +117,7 @@ export default function ZonesPage() {
       </header>
 
       {error && <div className="error-banner">{error}</div>}
+      {success && <div className="success-banner">{success}</div>}
 
       <div className="card card-spaced">
         <div className="card-title">
@@ -137,13 +187,30 @@ export default function ZonesPage() {
                   <MapPin size={14} color="var(--cyan)" /> {z.district}
                 </span>
               </div>
-              <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDelete(z._id)}>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                disabled={deleting && zoneToDelete?._id === z._id}
+                onClick={() => openDeleteModal(z)}
+              >
                 <Trash2 size={14} /> Delete
               </button>
             </div>
           ))}
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(zoneToDelete)}
+        title="Delete Distribution Zone?"
+        subjectName={zoneToDelete ? `${zoneToDelete.name} (${zoneToDelete.zoneCode})` : ''}
+        warningText="This action cannot be undone."
+        confirmLabel="Delete Zone"
+        loading={deleting}
+        error={deleteError}
+        onConfirm={confirmDelete}
+        onCancel={closeDeleteModal}
+      />
     </div>
   );
 }
