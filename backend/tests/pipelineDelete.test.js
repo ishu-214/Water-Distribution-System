@@ -43,7 +43,7 @@ describe('Pipeline Deletion Endpoint (DELETE /api/pipelines/:id)', () => {
       targetPressureBar: 3.8,
     });
 
-    for (const role of ['admin', 'engineer', 'operator', 'viewer']) {
+    for (const role of ['engineer', 'operator', 'viewer']) {
       const user = await User.create({
         name: `Pipe ${role}`,
         email: `pipe-${role}@waternet.local`,
@@ -100,7 +100,7 @@ describe('Pipeline Deletion Endpoint (DELETE /api/pipelines/:id)', () => {
     assert.equal(res.status, 400);
   });
 
-  for (const role of ['admin', 'engineer', 'operator', 'viewer']) {
+  for (const role of ['engineer', 'operator', 'viewer']) {
     it(`allows authenticated ${role} to delete a pipeline and leaves other pipelines intact`, async () => {
       const targetId = pipesToDelete[role]._id;
       const res = await request('DELETE', `/api/pipelines/${targetId}`, null, tokens[role]);
@@ -116,7 +116,7 @@ describe('Pipeline Deletion Endpoint (DELETE /api/pipelines/:id)', () => {
   }
 
   it('returns 404 when deleting an already-deleted pipeline', async () => {
-    const res = await request('DELETE', `/api/pipelines/${pipesToDelete.admin._id}`, null, tokens.admin);
+    const res = await request('DELETE', `/api/pipelines/${pipesToDelete.operator._id}`, null, tokens.operator);
     assert.equal(res.status, 404);
   });
 });

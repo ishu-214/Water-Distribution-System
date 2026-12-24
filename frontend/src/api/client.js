@@ -13,7 +13,14 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const method = (response.config?.method || '').toLowerCase();
+    const url = response.config?.url || '';
+    if (['post', 'put', 'patch', 'delete'].includes(method) && !url.startsWith('/auth/')) {
+      window.dispatchEvent(new CustomEvent('leakvision:data-changed', { detail: { method, url } }));
+    }
+    return response;
+  },
   (error) => {
     if (error.response?.status === 401) {
       localStorage.removeItem('wl_token');

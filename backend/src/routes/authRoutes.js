@@ -1,6 +1,6 @@
 const express = require('express');
 const authController = require('../controllers/authController');
-const { authenticate, authorize } = require('../middleware/auth');
+const { authenticate } = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rateLimiter');
 
 const router = express.Router();
@@ -15,9 +15,8 @@ router.post('/register', authController.register);
 router.post('/login', loginRateLimiter, authController.login);
 router.post('/logout', authenticate, authController.logout);
 router.get('/me', authenticate, authController.me);
-
-router.get('/users', authenticate, authorize('admin', 'engineer'), authController.listUsers);
-router.put('/users/:id', authenticate, authorize('admin'), authController.updateUser);
-router.delete('/users/:id', authenticate, authorize('admin'), authController.deleteUser);
+router.put('/profile', authenticate, authController.updateProfile);
+router.put('/password', authenticate, authController.changePassword);
+router.get('/users', authenticate, authController.listUsers);
 
 module.exports = router;

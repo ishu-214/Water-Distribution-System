@@ -1,15 +1,15 @@
 const express = require('express');
 const predictionController = require('../controllers/predictionController');
-const { authenticate, authorize } = require('../middleware/auth');
+const { authenticate } = require('../middleware/auth');
 
 const router = express.Router();
 
 router.use(authenticate);
 router.get('/', predictionController.list);
 router.get('/:id', predictionController.getById);
-router.post('/', authorize('admin', 'engineer'), predictionController.create);
-router.post('/predict/:readingId', authorize('admin', 'engineer', 'operator'), predictionController.runPredictionForReading);
-router.put('/:id', authorize('admin', 'engineer'), predictionController.update);
-router.delete('/:id', authorize('admin'), predictionController.remove);
+router.post('/', predictionController.create);
+router.post('/predict/:readingId', predictionController.runPredictionForReading);
+router.put('/:id', predictionController.update);
+router.delete('/:id', predictionController.remove);
 
 module.exports = router;

@@ -36,7 +36,7 @@ describe('Distribution Zone Deletion Endpoint (DELETE /api/zones/:id)', () => {
     mongod = await MongoMemoryServer.create({ instance: { dbName: 'water_leakage_zone_delete_test' } });
     await connectDB(mongod.getUri('water_leakage_zone_delete_test'));
 
-    for (const role of ['admin', 'engineer', 'operator', 'viewer']) {
+    for (const role of ['engineer', 'operator', 'viewer']) {
       const user = await User.create({
         name: `Zone ${role}`,
         email: `zone-${role}@waternet.local`,
@@ -87,7 +87,7 @@ describe('Distribution Zone Deletion Endpoint (DELETE /api/zones/:id)', () => {
     assert.equal(res.status, 400);
   });
 
-  for (const role of ['admin', 'engineer', 'operator', 'viewer']) {
+  for (const role of ['engineer', 'operator', 'viewer']) {
     it(`allows authenticated ${role} to delete a distribution zone and leaves other zones intact`, async () => {
       const targetId = zonesToDelete[role]._id;
       const res = await request('DELETE', `/api/zones/${targetId}`, null, tokens[role]);
@@ -103,7 +103,7 @@ describe('Distribution Zone Deletion Endpoint (DELETE /api/zones/:id)', () => {
   }
 
   it('returns 404 when deleting an already-deleted zone', async () => {
-    const res = await request('DELETE', `/api/zones/${zonesToDelete.admin._id}`, null, tokens.admin);
+    const res = await request('DELETE', `/api/zones/${zonesToDelete.operator._id}`, null, tokens.operator);
     assert.equal(res.status, 404);
   });
 });

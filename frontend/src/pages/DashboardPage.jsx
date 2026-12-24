@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Area,
@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useDataSync } from '../hooks/useDataSync';
+import LiveDemoPanel from '../components/LiveDemoPanel';
 import StatCard from '../components/StatCard';
 import StatusBadge from '../components/StatusBadge';
 
@@ -34,7 +36,7 @@ export default function DashboardPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const loadDashboard = useCallback(() => {
     Promise.all([
       api.get('/reports/dashboard'),
       api.get('/pipelines'),
@@ -50,6 +52,12 @@ export default function DashboardPage() {
       .catch((err) => setError(err.response?.data?.error || 'Failed to load network dashboard'))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  useDataSync(loadDashboard);
 
   if (error) return <div className="error-banner">{error}</div>;
   if (loading || !dash) {
@@ -92,9 +100,9 @@ export default function DashboardPage() {
     <div>
       <header className="page-header">
         <div>
-          <h1 className="page-title">Network Operations Center</h1>
+          <h1 className="page-title">LEAKVISION ML &mdash; Operations Dashboard</h1>
           <p className="page-subtitle">
-            Live hydraulic telemetry, pipeline integrity, and Scikit-learn leakage analytics
+            INTELLIGENT WATER DISTRIBUTION AND LEAKAGE DETECTION SYSTEM USING MACHINE LEARNING
           </p>
         </div>
 
@@ -108,43 +116,45 @@ export default function DashboardPage() {
               <span className="alert-count-dot">{dash.counts.openAlerts}</span>
             )}
           </Link>
-          <div className="user-chip">
+          <Link to="/settings" className="user-chip" style={{ textDecoration: 'none', color: 'inherit' }}>
             <UserIcon size={15} color="var(--cyan)" />
             <span>{user?.name || 'Operator'}</span>
-          </div>
+          </Link>
         </div>
       </header>
 
       <section className="grid-4" aria-label="Key performance indicators">
         <StatCard
-          label="Total Sensors"
-          value={uniqueSensors.length}
-          subtext={`${dash.counts.totalReadings} total readings logged`}
+          label="Total Sensors & Readings"
+          value={dash.counts.totalReadings}
+          subtext={`${uniqueSensors.length} active sensors · ${dash.counts.totalPredictions ?? 0} ML predictions`}
           icon={Radio}
           color="#06B6D4"
         />
         <StatCard
           label="Active Pipelines"
-          value={activePipelines}
-          subtext={`Across ${dash.counts.totalZones} distribution zones`}
+          value={dash.counts.activePipelines ?? activePipelines}
+          subtext={`${dash.counts.totalPipelines} total · ${dash.counts.leakSuspectedPipelines ?? 0} leak suspected`}
           icon={GitBranch}
           color="#3B82F6"
         />
         <StatCard
-          label="Leakage Detected"
-          value={dash.counts.activeLeaks}
-          subtext={`${dash.counts.openAlerts} open alerts requiring review`}
+          label="Leakage Alerts"
+          value={dash.counts.openAlerts}
+          subtext={`${dash.counts.activeLeaks} leaks detected · ${dash.counts.resolvedAlerts ?? 0} resolved`}
           icon={AlertTriangle}
           color="#F59E0B"
         />
         <StatCard
           label="Normal Pipelines"
-          value={normalPipelines}
-          subtext={`Of ${pipelines.length} monitored pipelines`}
+          value={dash.counts.normalPipelines ?? normalPipelines}
+          subtext={`${dash.counts.normalPredictions ?? 0} normal / ${dash.counts.totalPredictions ?? 0} predictions`}
           icon={CheckCircle2}
           color="#10B981"
         />
       </section>
+
+      <LiveDemoPanel pipelines={pipelines} onSimulated={loadDashboard} />
 
       <section className="grid-2" aria-label="Telemetry analytics charts">
         <div className="card">

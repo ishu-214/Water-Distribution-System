@@ -60,6 +60,28 @@ const sensorReadingSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
     },
+    isDemoData: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    source: {
+      type: String,
+      enum: ['user', 'seed_demo', 'live_demo'],
+      default: 'user',
+      index: true,
+    },
+    simulationScenario: {
+      type: String,
+      enum: ['normal', 'leakage', 'auto', null],
+      default: null,
+    },
+    mlStatus: {
+      type: String,
+      enum: ['pending', 'completed'],
+      default: 'completed',
+      index: true,
+    },
   },
   {
     collection: 'sensor_readings',

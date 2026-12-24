@@ -6,7 +6,6 @@ import {
   EyeOff,
   Lock,
   Mail,
-  ShieldCheck,
   User as UserIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -18,7 +17,6 @@ export default function LoginPage() {
     name: '',
     email: '',
     password: '',
-    role: 'operator',
   });
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -63,20 +61,20 @@ export default function LoginPage() {
   return (
     <div className="auth-split">
       {/* Left Brand & Infrastructure Showcase */}
-      <section className="auth-showcase" aria-label="AquaGuard ML Overview">
+      <section className="auth-showcase" aria-label="LEAKVISION ML Overview">
         <div className="brand">
           <div className="brand-icon">
             <Droplets size={22} />
           </div>
           <div>
-            <div>AquaGuard ML</div>
+            <div>LEAKVISION ML</div>
             <div className="brand-sub">Network Operations Platform</div>
           </div>
         </div>
 
         <div className="auth-showcase-content">
           <h1 className="auth-tagline">
-            Intelligent Water Infrastructure Monitoring
+            INTELLIGENT WATER DISTRIBUTION AND LEAKAGE DETECTION SYSTEM USING MACHINE LEARNING
           </h1>
           <p className="auth-description">
             Detect pipeline pressure anomalies, acoustic signatures, and hidden
@@ -147,7 +145,7 @@ export default function LoginPage() {
             </h2>
             <p className="cell-muted">
               {isRegister
-                ? 'Register for AquaGuard ML network monitoring access'
+                ? 'Register for LEAKVISION ML network monitoring access'
                 : 'Sign in to access your water distribution operations console'}
             </p>
           </div>
@@ -223,18 +221,6 @@ export default function LoginPage() {
               </div>
             </div>
 
-            {isRegister && (
-              <div className="field">
-                <label htmlFor="auth-role">Account Role</label>
-                <div className="input-with-icon">
-                  <ShieldCheck size={16} className="input-icon-left" />
-                  <select id="auth-role" name="role" value={form.role} onChange={handleInputChange}>
-                    <option value="operator">Operator (Standard Access)</option>
-                  </select>
-                </div>
-              </div>
-            )}
-
             <button
               className="btn btn-primary btn-full"
               type="submit"
@@ -262,7 +248,6 @@ export default function LoginPage() {
                   name: '',
                   email: '',
                   password: '',
-                  role: 'operator',
                 });
               }}
             >

@@ -2,15 +2,14 @@ const { User } = require('../models');
 const { signToken, hashToken } = require('../middleware/auth');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const ALLOWED_ROLES = ['admin', 'engineer', 'operator', 'viewer'];
-const ELEVATED_ROLES = ['admin', 'engineer'];
+const ALLOWED_ROLES = ['operator', 'engineer', 'viewer'];
 
 function sanitizeUser(user) {
   return {
     id: user._id,
     name: user.name,
     email: user.email,
-    role: user.role,
+    role: user.role === 'admin' ? 'operator' : user.role,
     department: user.department,
     isActive: user.isActive,
     lastLoginAt: user.lastLoginAt,
@@ -35,13 +34,8 @@ async function register(req, res, next) {
       return res.status(400).json({ error: 'Password must be between 8 and 128 characters' });
     }
 
-    if (role !== undefined) {
-      if (!ALLOWED_ROLES.includes(role)) {
-        return res.status(400).json({ error: 'Invalid role value' });
-      }
-      if (ELEVATED_ROLES.includes(role)) {
-        return res.status(403).json({ error: 'Elevated roles cannot be assigned through public registration' });
-      }
+    if (role !== undefined && !ALLOWED_ROLES.includes(role)) {
+      return res.status(400).json({ error: 'Invalid role value' });
     }
 
     const normalizedEmail = email.trim().toLowerCase();
@@ -50,7 +44,7 @@ async function register(req, res, next) {
       return res.status(409).json({ error: 'Email is already registered' });
     }
 
-    // Force operator role and explicitly pick allowed fields to prevent mass assignment
+    // Force standard operator role and explicitly pick allowed fields
     const user = new User({
       name: name.trim(),
       email: normalizedEmail,
@@ -84,6 +78,11 @@ async function login(req, res, next) {
 
     if (!user.isActive) {
       return res.status(403).json({ error: 'Account is deactivated' });
+    }
+
+    // Normalize legacy admin role if present in existing database records
+    if (user.role === 'admin') {
+      user.role = 'operator';
     }
 
     const token = signToken(user);
@@ -122,68 +121,55 @@ async function listUsers(req, res, next) {
   }
 }
 
-async function updateUser(req, res, next) {
+async function updateProfile(req, res, next) {
   try {
-    const { name, role, department, isActive } = req.body || {};
-    const updates = {};
-
-    if (name !== undefined) {
-      if (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 100) {
-        return res.status(400).json({ error: 'Name must be between 2 and 100 characters' });
-      }
-      updates.name = name.trim();
+    const { name } = req.body || {};
+    if (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 100) {
+      return res.status(400).json({ error: 'Full name must be between 2 and 100 characters' });
     }
 
-    if (role !== undefined) {
-      if (!ALLOWED_ROLES.includes(role)) {
-        return res.status(400).json({ error: 'Invalid role value' });
-      }
-      updates.role = role;
-    }
-
-    if (department !== undefined) {
-      if (typeof department !== 'string' || !department.trim()) {
-        return res.status(400).json({ error: 'Department must be a non-empty string' });
-      }
-      updates.department = department.trim();
-    }
-
-    if (isActive !== undefined) {
-      if (typeof isActive !== 'boolean') {
-        return res.status(400).json({ error: 'isActive must be a boolean' });
-      }
-      updates.isActive = isActive;
-    }
-
-    if (Object.keys(updates).length === 0) {
-      return res.status(400).json({ error: 'No valid update fields provided' });
-    }
-
-    const updateQuery = { $set: updates };
-    if (updates.role !== undefined || updates.isActive === false) {
-      updateQuery.$inc = { tokenVersion: 1 };
-      updateQuery.$unset = { activeTokenHash: 1 };
-    }
-
-    const user = await User.findByIdAndUpdate(req.params.id, updateQuery, {
-      new: true,
-      runValidators: true,
-    });
+    const user = await User.findByIdAndUpdate(
+      req.user._id,
+      { name: name.trim() },
+      { new: true, runValidators: true }
+    );
     if (!user) return res.status(404).json({ error: 'User not found' });
-    res.json(sanitizeUser(user));
+
+    res.json({ message: 'Profile updated successfully', user: sanitizeUser(user) });
   } catch (err) {
     next(err);
   }
 }
 
-async function deleteUser(req, res, next) {
+async function changePassword(req, res, next) {
   try {
-    const user = await User.findByIdAndDelete(req.params.id);
+    const { currentPassword, newPassword, confirmNewPassword } = req.body || {};
+
+    if (!currentPassword || !newPassword || !confirmNewPassword) {
+      return res.status(400).json({ error: 'All password fields are required' });
+    }
+    if (typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 128) {
+      return res.status(400).json({ error: 'New password must be between 8 and 128 characters' });
+    }
+    if (newPassword !== confirmNewPassword) {
+      return res.status(400).json({ error: 'New password and confirmation do not match' });
+    }
+
+    const user = await User.findById(req.user._id).select('+password');
     if (!user) return res.status(404).json({ error: 'User not found' });
-    res.json({ message: 'User deleted' });
+
+    const isMatch = await user.comparePassword(currentPassword);
+    if (!isMatch) {
+      return res.status(401).json({ error: 'Current password is incorrect' });
+    }
+
+    user.password = newPassword;
+    await user.save();
+
+    res.json({ message: 'Password updated successfully' });
   } catch (err) {
     next(err);
   }
 }
 
-module.exports = { register, login, logout, me, listUsers, updateUser, deleteUser };
+module.exports = { register, login, logout, me, listUsers, updateProfile, changePassword };

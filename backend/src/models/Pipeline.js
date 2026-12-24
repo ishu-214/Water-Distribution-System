@@ -60,6 +60,17 @@ const pipelineSchema = new mongoose.Schema(
       endLat: { type: Number, min: -90, max: 90 },
       endLng: { type: Number, min: -180, max: 180 },
     },
+    isDemoData: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    source: {
+      type: String,
+      enum: ['user', 'seed_demo', 'live_demo'],
+      default: 'user',
+      index: true,
+    },
   },
   {
     collection: 'pipelines',

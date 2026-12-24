@@ -46,6 +46,17 @@ const distributionZoneSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
     },
+    isDemoData: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    source: {
+      type: String,
+      enum: ['user', 'seed_demo', 'live_demo'],
+      default: 'user',
+      index: true,
+    },
   },
   {
     collection: 'distribution_zones',

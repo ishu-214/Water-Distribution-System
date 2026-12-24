@@ -1,9 +1,12 @@
 const { SensorReading, Pipeline, LeakagePrediction, LeakageAlert, DistributionZone } = require('../models');
 const { createCrudHandlers } = require('./crudFactory');
 const { predictLeakage } = require('../services/mlService');
+const { emitDataChange } = require('../services/syncEvents');
+const { withSafeTransaction } = require('../utils/withTransaction');
 
 const baseCrud = createCrudHandlers(SensorReading, {
   name: 'Sensor reading',
+  resource: 'sensor-readings',
   populate: 'pipelineId zoneId',
   defaultSort: { recordedAt: -1 },
   filterFields: ['pipelineId', 'zoneId', 'sensorId'],
@@ -52,24 +55,55 @@ async function ingestAndAnalyze(req, res, next) {
 
     let alert = null;
     if (prediction.leakDetected && prediction.severity !== 'none') {
-      alert = await LeakageAlert.create({
-        predictionId: prediction._id,
-        pipelineId: pipeline._id,
-        zoneId: reading.zoneId,
-        title: `${prediction.severity.toUpperCase()} Leakage Detected on ${pipeline.pipelineCode}`,
-        message: `ML model detected ${prediction.leakageType} (${Math.round(prediction.leakProbability * 100)}% probability, est. loss ${prediction.estimatedLossLph} L/h) at sensor ${reading.sensorId}.`,
-        severity: prediction.severity,
-      });
+      const existingAlert = await LeakageAlert.exists({ predictionId: prediction._id });
+      if (!existingAlert) {
+        alert = await LeakageAlert.create({
+          predictionId: prediction._id,
+          pipelineId: pipeline._id,
+          zoneId: reading.zoneId,
+          title: `${prediction.severity.toUpperCase()} Leakage Detected on ${pipeline.pipelineCode}`,
+          message: `ML model detected ${prediction.leakageType} (${Math.round(prediction.leakProbability * 100)}% probability, est. loss ${prediction.estimatedLossLph} L/h) at sensor ${reading.sensorId}.`,
+          severity: prediction.severity,
+        });
+      }
 
+      await Pipeline.findByIdAndUpdate(pipeline._id, { status: 'leak_suspected' });
       if (prediction.severity === 'high' || prediction.severity === 'critical') {
-        await Pipeline.findByIdAndUpdate(pipeline._id, { status: 'leak_suspected' });
         await DistributionZone.findByIdAndUpdate(reading.zoneId, {
           status: prediction.severity === 'critical' ? 'critical' : 'warning',
         });
       }
+    } else {
+      await Pipeline.findByIdAndUpdate(pipeline._id, { status: 'active' });
     }
 
+    emitDataChange('sensor-readings', 'analyze', reading._id);
     res.status(201).json({ reading, prediction, alert });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function remove(req, res, next) {
+  try {
+    const reading = await SensorReading.findById(req.params.id);
+    if (!reading) return res.status(404).json({ error: 'Sensor reading not found' });
+
+    await withSafeTransaction(async (session) => {
+      const opts = session ? { session } : undefined;
+      if (reading.isDemoData) {
+        const preds = await LeakagePrediction.find({ sensorReadingId: reading._id, isDemoData: true }, '_id', opts);
+        const predIds = preds.map((p) => p._id);
+        if (predIds.length > 0) {
+          await LeakageAlert.deleteMany({ predictionId: { $in: predIds }, isDemoData: true }, opts);
+          await LeakagePrediction.deleteMany({ _id: { $in: predIds } }, opts);
+        }
+      }
+      await SensorReading.findByIdAndDelete(reading._id, opts);
+    });
+
+    emitDataChange('sensor-readings', 'delete', reading._id);
+    res.json({ message: 'Sensor reading deleted' });
   } catch (err) {
     next(err);
   }
@@ -78,4 +112,5 @@ async function ingestAndAnalyze(req, res, next) {
 module.exports = {
   ...baseCrud,
   ingestAndAnalyze,
+  remove,
 };

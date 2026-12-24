@@ -1,9 +1,12 @@
-const { LeakagePrediction, SensorReading, Pipeline } = require('../models');
+const { LeakagePrediction, SensorReading, Pipeline, LeakageAlert } = require('../models');
 const { createCrudHandlers } = require('./crudFactory');
 const { predictLeakage } = require('../services/mlService');
+const { emitDataChange } = require('../services/syncEvents');
+const { withSafeTransaction } = require('../utils/withTransaction');
 
 const baseCrud = createCrudHandlers(LeakagePrediction, {
   name: 'Leakage prediction',
+  resource: 'predictions',
   populate: 'pipelineId zoneId sensorReadingId',
   defaultSort: { predictedAt: -1 },
   filterFields: ['pipelineId', 'zoneId', 'leakDetected', 'severity'],
@@ -44,7 +47,28 @@ async function runPredictionForReading(req, res, next) {
       predictedAt: new Date(),
     });
 
+    emitDataChange('predictions', 'create', prediction._id);
     res.status(201).json(prediction);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function remove(req, res, next) {
+  try {
+    const prediction = await LeakagePrediction.findById(req.params.id);
+    if (!prediction) return res.status(404).json({ error: 'Leakage prediction not found' });
+
+    await withSafeTransaction(async (session) => {
+      const opts = session ? { session } : undefined;
+      if (prediction.isDemoData) {
+        await LeakageAlert.deleteMany({ predictionId: prediction._id, isDemoData: true }, opts);
+      }
+      await LeakagePrediction.findByIdAndDelete(prediction._id, opts);
+    });
+
+    emitDataChange('predictions', 'delete', prediction._id);
+    res.json({ message: 'Leakage prediction deleted' });
   } catch (err) {
     next(err);
   }
@@ -53,4 +77,5 @@ async function runPredictionForReading(req, res, next) {
 module.exports = {
   ...baseCrud,
   runPredictionForReading,
+  remove,
 };

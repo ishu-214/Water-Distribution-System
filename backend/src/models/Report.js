@@ -23,7 +23,6 @@ const reportSchema = new mongoose.Schema(
     generatedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: [true, 'Author reference is required'],
     },
     periodStart: {
       type: Date,
@@ -57,6 +56,17 @@ const reportSchema = new mongoose.Schema(
       type: String,
       enum: ['draft', 'published', 'archived'],
       default: 'published',
+    },
+    isDemoData: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    source: {
+      type: String,
+      enum: ['user', 'seed_demo', 'live_demo'],
+      default: 'user',
+      index: true,
     },
   },
   {

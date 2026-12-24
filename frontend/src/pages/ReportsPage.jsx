@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   CartesianGrid,
   Line,
@@ -8,48 +8,84 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { FileBarChart } from 'lucide-react';
+import { FileBarChart, Trash2 } from 'lucide-react';
 import api from '../api/client';
+import { useDataSync } from '../hooks/useDataSync';
+import ConfirmModal from '../components/ConfirmModal';
+import Pagination from '../components/Pagination';
 import StatusBadge from '../components/StatusBadge';
 
 export default function ReportsPage() {
   const [reports, setReports] = useState([]);
   const [readings, setReadings] = useState([]);
   const [predictions, setPredictions] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 10, totalPages: 1 });
   const [title, setTitle] = useState('');
   const [reportType, setReportType] = useState('daily_summary');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [reportToDelete, setReportToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
-  const load = () => {
-    setLoading(true);
+  const load = useCallback(() => {
     Promise.all([
-      api.get('/reports'),
+      api.get(`/reports?page=${page}&limit=10`),
       api.get('/sensor-readings?limit=30'),
       api.get('/predictions?limit=30'),
     ])
       .then(([repRes, readRes, predRes]) => {
-        setReports(repRes.data);
+        const items = repRes.data.data || [];
+        const pag = repRes.data.pagination || { total: items.length, page: 1, limit: 10, totalPages: 1 };
+        if (page > pag.totalPages && pag.totalPages >= 1) {
+          setPage(pag.totalPages);
+          return;
+        }
+        setReports(items);
+        setPagination(pag);
         setReadings(readRes.data);
         setPredictions(predRes.data);
       })
       .catch((err) => setError(err.response?.data?.error || 'Failed to load analytics & reports'))
       .finally(() => setLoading(false));
-  };
+  }, [page]);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
+
+  useDataSync(load);
 
   const handleGenerate = async (e) => {
     e.preventDefault();
     setError('');
+    setSuccess('');
     try {
       await api.post('/reports/generate', { title: title || undefined, reportType });
       setTitle('');
+      setPage(1);
+      setSuccess('Report generated successfully.');
       load();
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to generate report');
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!reportToDelete || deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await api.delete(`/reports/${reportToDelete._id}`);
+      setReportToDelete(null);
+      setSuccess('Report deleted successfully.');
+      load();
+    } catch (err) {
+      setDeleteError(err.response?.data?.error || 'Failed to delete report.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -75,7 +111,7 @@ export default function ReportsPage() {
     <div>
       <header className="page-header">
         <div>
-          <h1 className="page-title">Analytics & Pipeline Health Reports</h1>
+          <h1 className="page-title">LEAKVISION ML &mdash; Analytics & Pipeline Health Reports</h1>
           <p className="page-subtitle">
             Historical sensor performance, leakage trends, and MongoDB-aggregated audit reports
           </p>
@@ -83,6 +119,7 @@ export default function ReportsPage() {
       </header>
 
       {error && <div className="error-banner">{error}</div>}
+      {success && <div className="success-banner">{success}</div>}
 
       <div className="grid-2">
         <div className="card">
@@ -166,7 +203,7 @@ export default function ReportsPage() {
       </div>
 
       <div className="card">
-        <div className="card-title">Published Reports</div>
+        <div className="card-title">Published Reports ({pagination.total})</div>
         {loading ? (
           <div className="empty-state">Loading reports...</div>
         ) : reports.length === 0 ? (
@@ -178,11 +215,13 @@ export default function ReportsPage() {
                 <tr>
                   <th>Title</th>
                   <th>Type</th>
+                  <th>Generated</th>
                   <th>Readings</th>
                   <th>Leaks</th>
                   <th>Open Alerts</th>
                   <th>Est. Loss (L)</th>
                   <th>Status</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -193,18 +232,55 @@ export default function ReportsPage() {
                       <div className="cell-muted">{r.summary}</div>
                     </td>
                     <td style={{ textTransform: 'capitalize' }}>{r.reportType.replace(/_/g, ' ')}</td>
+                    <td>{new Date(r.createdAt).toLocaleDateString()}</td>
                     <td>{r.metrics?.totalReadings ?? 0}</td>
                     <td>{r.metrics?.leaksDetected ?? 0}</td>
                     <td>{r.metrics?.openAlerts ?? 0}</td>
                     <td>{r.metrics?.estimatedWaterLossLiters ?? 0}</td>
                     <td><StatusBadge value={r.status} /></td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        disabled={deleting && reportToDelete?._id === r._id}
+                        onClick={() => {
+                          setDeleteError('');
+                          setReportToDelete(r);
+                        }}
+                      >
+                        <Trash2 size={14} /> Delete
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
+
+        <Pagination
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          total={pagination.total}
+          limit={pagination.limit}
+          onPageChange={setPage}
+        />
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(reportToDelete)}
+        title="Delete Report?"
+        subjectLabel="Report"
+        subjectName={reportToDelete?.title || ''}
+        warningText="This action cannot be undone."
+        confirmLabel="Delete Report"
+        loading={deleting}
+        error={deleteError}
+        onConfirm={confirmDelete}
+        onCancel={() => {
+          if (!deleting) setReportToDelete(null);
+        }}
+      />
     </div>
   );
 }

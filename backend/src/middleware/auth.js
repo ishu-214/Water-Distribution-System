@@ -14,7 +14,7 @@ function signToken(user) {
   return jwt.sign(
     {
       sub: user._id.toString(),
-      role: user.role,
+      role: user.role === 'admin' ? 'operator' : user.role,
       tokenVersion: user.tokenVersion,
     },
     secret,
@@ -25,11 +25,12 @@ function signToken(user) {
 async function authenticate(req, res, next) {
   try {
     const authHeader = req.headers.authorization || '';
-    if (!authHeader.startsWith('Bearer ')) {
+    const queryToken = typeof req.query?.token === 'string' ? req.query.token.trim() : '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : queryToken;
+
+    if (!token) {
       return res.status(401).json({ error: 'Authentication required. Provide a Bearer token.' });
     }
-
-    const token = authHeader.slice(7).trim();
     const secret = process.env.JWT_SECRET;
     if (!secret) {
       return res.status(500).json({ error: 'Server JWT configuration is missing' });
@@ -50,6 +51,10 @@ async function authenticate(req, res, next) {
       return res.status(401).json({ error: 'Token has been revoked. Please sign in again.' });
     }
 
+    if (user.role === 'admin') {
+      user.role = 'operator';
+    }
+
     req.user = user;
     next();
   } catch (err) {
@@ -60,13 +65,4 @@ async function authenticate(req, res, next) {
   }
 }
 
-function authorize(...roles) {
-  return (req, res, next) => {
-    if (!req.user || !roles.includes(req.user.role)) {
-      return res.status(403).json({ error: 'Insufficient permissions for this action' });
-    }
-    next();
-  };
-}
-
-module.exports = { authenticate, authorize, signToken, hashToken };
+module.exports = { authenticate, signToken, hashToken };

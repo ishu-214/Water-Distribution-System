@@ -7,9 +7,11 @@ const {
   LeakageAlert,
 } = require('../models');
 const { createCrudHandlers } = require('./crudFactory');
+const { emitDataChange } = require('../services/syncEvents');
 
 const baseCrud = createCrudHandlers(Report, {
   name: 'Report',
+  resource: 'reports',
   populate: 'zoneId pipelineId generatedBy',
   filterFields: ['reportType', 'status', 'zoneId', 'pipelineId'],
 });
@@ -83,6 +85,7 @@ async function generateReport(req, res, next) {
       status: 'published',
     });
 
+    emitDataChange('reports', 'create', report._id);
     res.status(201).json(report);
   } catch (err) {
     next(err);
@@ -93,17 +96,31 @@ async function getDashboardStats(req, res, next) {
   try {
     const [
       totalZones,
+      activeZones,
       totalPipelines,
+      activePipelines,
+      leakSuspectedPipelines,
       activeLeaks,
+      normalPredictions,
+      totalPredictions,
       openAlerts,
+      resolvedAlerts,
+      totalAlerts,
       totalReadings,
       recentPredictions,
       recentAlerts,
     ] = await Promise.all([
       DistributionZone.countDocuments(),
+      DistributionZone.countDocuments({ status: { $ne: 'maintenance' } }),
       Pipeline.countDocuments(),
+      Pipeline.countDocuments({ status: 'active' }),
+      Pipeline.countDocuments({ status: 'leak_suspected' }),
       LeakagePrediction.countDocuments({ leakDetected: true }),
+      LeakagePrediction.countDocuments({ leakDetected: false }),
+      LeakagePrediction.countDocuments(),
       LeakageAlert.countDocuments({ status: { $in: ['open', 'acknowledged', 'investigating'] } }),
+      LeakageAlert.countDocuments({ status: 'resolved' }),
+      LeakageAlert.countDocuments(),
       SensorReading.countDocuments(),
       LeakagePrediction.find().sort({ predictedAt: -1 }).limit(10).populate('pipelineId zoneId'),
       LeakageAlert.find().sort({ createdAt: -1 }).limit(10).populate('pipelineId zoneId'),
@@ -112,9 +129,17 @@ async function getDashboardStats(req, res, next) {
     res.json({
       counts: {
         totalZones,
+        activeZones,
         totalPipelines,
+        activePipelines,
+        normalPipelines: activePipelines,
+        leakSuspectedPipelines,
         activeLeaks,
+        normalPredictions,
+        totalPredictions,
         openAlerts,
+        resolvedAlerts,
+        totalAlerts,
         totalReadings,
       },
       recentPredictions,

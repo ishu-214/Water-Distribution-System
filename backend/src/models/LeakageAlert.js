@@ -57,6 +57,22 @@ const leakageAlertSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    isDemoData: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    source: {
+      type: String,
+      enum: ['user', 'seed_demo', 'live_demo'],
+      default: 'user',
+      index: true,
+    },
+    simulationScenario: {
+      type: String,
+      enum: ['normal', 'leakage', 'auto', null],
+      default: null,
+    },
   },
   {
     collection: 'leakage_alerts',

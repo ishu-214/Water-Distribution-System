@@ -12,9 +12,9 @@ import {
   MapPin,
   Menu,
   PanelLeftClose,
+  Settings,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import api from '../api/client';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -24,6 +24,7 @@ const NAV_ITEMS = [
   { to: '/predictions', label: 'ML Predictions', icon: BrainCircuit },
   { to: '/alerts', label: 'Leakage Alerts', icon: AlertTriangle },
   { to: '/reports', label: 'Analytics & Reports', icon: FileBarChart },
+  { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
 export default function Layout() {
@@ -32,31 +33,6 @@ export default function Layout() {
   const [collapsed, setCollapsed] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth <= 1024 && window.innerWidth > 768 : false
   );
-  const [health, setHealth] = useState({ db: 'checking', ml: 'checking' });
-
-  useEffect(() => {
-    let active = true;
-    const fetchHealth = () => {
-      api
-        .get('/health')
-        .then((res) => {
-          if (!active) return;
-          setHealth({
-            db: res.data?.database?.state === 'connected' ? 'online' : 'offline',
-            ml: res.data?.mlService === 'ok' ? 'online' : 'offline',
-          });
-        })
-        .catch(() => {
-          if (active) setHealth({ db: 'offline', ml: 'offline' });
-        });
-    };
-    fetchHealth();
-    const timer = setInterval(fetchHealth, 30000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, []);
 
   useEffect(() => {
     if (!mobileOpen) return undefined;
@@ -96,8 +72,8 @@ export default function Layout() {
               <Droplets size={20} />
             </div>
             <div className="brand-text">
-              <div>AquaGuard ML</div>
-              <div className="brand-sub">Industrial IoT</div>
+              <div>LEAKVISION ML</div>
+              <div className="brand-sub">Water Leakage AI</div>
             </div>
           </div>
 
@@ -130,28 +106,11 @@ export default function Layout() {
           ))}
         </nav>
 
-        <div className="system-health-box" title={collapsed ? `DB: ${health.db} | ML: ${health.ml}` : undefined}>
-          <div className="health-row">
-            <span className="health-label">MongoDB Local</span>
-            <span className="health-status">
-              <span className={`live-dot${health.db === 'offline' ? ' offline' : ''}`} />
-              <span className="health-text">{health.db}</span>
-            </span>
-          </div>
-          <div className="health-row">
-            <span className="health-label">ML Engine (:8000)</span>
-            <span className="health-status">
-              <span className={`live-dot${health.ml === 'offline' ? ' offline' : ''}`} />
-              <span className="health-text">{health.ml}</span>
-            </span>
-          </div>
-        </div>
-
         <div className="sidebar-user">
           <div className="sidebar-user-info">
             <div className="user-meta-name">{user?.name}</div>
             <div className="user-meta-role">
-              {user?.role} &middot; {user?.department || 'Water Operations'}
+              {user?.email || 'Water Operations'}
             </div>
           </div>
           <button
@@ -183,7 +142,7 @@ export default function Layout() {
             <div className="brand-icon">
               <Droplets size={18} />
             </div>
-            <span>AquaGuard ML</span>
+            <span>LEAKVISION ML</span>
           </div>
         </header>
 

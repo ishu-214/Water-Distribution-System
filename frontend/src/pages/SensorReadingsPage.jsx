@@ -1,12 +1,17 @@
-import { useEffect, useState } from 'react';
-import { Activity, BrainCircuit, Droplets, Gauge, Radio, Waves } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Activity, BrainCircuit, Droplets, Gauge, Radio, Trash2, Waves } from 'lucide-react';
 import api from '../api/client';
+import { useDataSync } from '../hooks/useDataSync';
+import ConfirmModal from '../components/ConfirmModal';
+import Pagination from '../components/Pagination';
 import StatCard from '../components/StatCard';
 import StatusBadge from '../components/StatusBadge';
 
 export default function SensorReadingsPage() {
   const [readings, setReadings] = useState([]);
   const [pipelines, setPipelines] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 10, totalPages: 1 });
   const [form, setForm] = useState({
     pipelineId: '',
     sensorId: 'SENS-01',
@@ -19,31 +24,47 @@ export default function SensorReadingsPage() {
   const [latestAnalysis, setLatestAnalysis] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [readingToDelete, setReadingToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
-  const load = async () => {
-    setLoading(true);
+  const load = useCallback(async () => {
     try {
-      const [rRes, pRes] = await Promise.all([api.get('/sensor-readings'), api.get('/pipelines')]);
-      setReadings(rRes.data);
+      const [rRes, pRes] = await Promise.all([
+        api.get(`/sensor-readings?page=${page}&limit=10`),
+        api.get('/pipelines?limit=100'),
+      ]);
+      const items = rRes.data.data || [];
+      const pag = rRes.data.pagination || { total: items.length, page: 1, limit: 10, totalPages: 1 };
+      if (page > pag.totalPages && pag.totalPages >= 1) {
+        setPage(pag.totalPages);
+        return;
+      }
+      setReadings(items);
+      setPagination(pag);
       setPipelines(pRes.data);
-      if (!form.pipelineId && pRes.data[0]) {
-        setForm((prev) => ({ ...prev, pipelineId: pRes.data[0]._id }));
+      if (pRes.data[0]) {
+        setForm((prev) => (prev.pipelineId ? prev : { ...prev, pipelineId: pRes.data[0]._id }));
       }
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to load sensor readings');
     } finally {
       setLoading(false);
     }
-  };
+  }, [page]);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
+
+  useDataSync(load);
 
   const handleAnalyze = async (e) => {
     e.preventDefault();
     setError('');
+    setSuccess('');
     setSubmitting(true);
     try {
       const { data } = await api.post('/sensor-readings/analyze', {
@@ -55,6 +76,7 @@ export default function SensorReadingsPage() {
         turbidityNtu: Number(form.turbidityNtu),
       });
       setLatestAnalysis(data);
+      setPage(1);
       load();
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to ingest and analyze reading');
@@ -63,11 +85,25 @@ export default function SensorReadingsPage() {
     }
   };
 
+  const confirmDelete = async () => {
+    if (!readingToDelete || deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await api.delete(`/sensor-readings/${readingToDelete._id}`);
+      setReadingToDelete(null);
+      setSuccess(`Sensor reading "${readingToDelete.sensorId}" deleted successfully.`);
+      load();
+    } catch (err) {
+      setDeleteError(err.response?.data?.error || 'Failed to delete sensor reading.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const sensorMap = new Map();
   for (const r of readings) {
-    if (!sensorMap.has(r.sensorId)) {
-      sensorMap.set(r.sensorId, r);
-    }
+    if (!sensorMap.has(r.sensorId)) sensorMap.set(r.sensorId, r);
   }
   const activeSensors = Array.from(sensorMap.values());
 
@@ -93,10 +129,11 @@ export default function SensorReadingsPage() {
       </header>
 
       {error && <div className="error-banner">{error}</div>}
+      {success && <div className="success-banner">{success}</div>}
 
       <div className="grid-4">
-        <StatCard label="Connected Sensors" value={activeSensors.length} subtext="Reporting telemetry" icon={Radio} color="#06B6D4" />
-        <StatCard label="Avg Pressure" value={`${avgPressure} bar`} subtext="Network mean" icon={Gauge} color="#3B82F6" />
+        <StatCard label="Connected Sensors" value={activeSensors.length} subtext={`${pagination.total} total readings`} icon={Radio} color="#06B6D4" />
+        <StatCard label="Avg Pressure" value={`${avgPressure} bar`} subtext="Page mean" icon={Gauge} color="#3B82F6" />
         <StatCard label="Avg Flow Rate" value={`${avgFlow} L/s`} subtext="Hydraulic throughput" icon={Waves} color="#10B981" />
         <StatCard label="Avg Acoustic" value={`${avgAcoustic} dB`} subtext="Pipe vibration noise" icon={Activity} color="#F59E0B" />
       </div>
@@ -212,48 +249,8 @@ export default function SensorReadingsPage() {
         </div>
       </div>
 
-      <div className="card card-spaced">
-        <div className="card-title">Sensor Inventory & Connection Status</div>
-        {loading ? (
-          <div className="empty-state">Loading sensors...</div>
-        ) : activeSensors.length === 0 ? (
-          <div className="empty-state">No sensors have reported telemetry yet.</div>
-        ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Sensor ID</th>
-                  <th>Pipeline</th>
-                  <th>Pressure</th>
-                  <th>Flow Rate</th>
-                  <th>Acoustic</th>
-                  <th>Turbidity</th>
-                  <th>Connection</th>
-                  <th>Last Seen</th>
-                </tr>
-              </thead>
-              <tbody>
-                {activeSensors.map((s) => (
-                  <tr key={s.sensorId}>
-                    <td className="cell-strong">{s.sensorId}</td>
-                    <td>{s.pipelineId?.pipelineCode || '—'}</td>
-                    <td>{s.pressureBar} bar</td>
-                    <td>{s.flowRateLps} L/s</td>
-                    <td>{s.acousticDb} dB</td>
-                    <td>{s.turbidityNtu} NTU</td>
-                    <td><StatusBadge value="online" /></td>
-                    <td>{new Date(s.recordedAt).toLocaleString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
       <div className="card">
-        <div className="card-title">Historical Telemetry Log</div>
+        <div className="card-title">Historical Telemetry Log ({pagination.total})</div>
         {loading ? (
           <div className="empty-state">Loading telemetry log...</div>
         ) : readings.length === 0 ? (
@@ -270,6 +267,7 @@ export default function SensorReadingsPage() {
                   <th>Acoustic</th>
                   <th>Turbidity</th>
                   <th>Recorded At</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -282,13 +280,49 @@ export default function SensorReadingsPage() {
                     <td>{r.acousticDb} dB</td>
                     <td>{r.turbidityNtu} NTU</td>
                     <td>{new Date(r.recordedAt).toLocaleString()}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        disabled={deleting && readingToDelete?._id === r._id}
+                        onClick={() => {
+                          setDeleteError('');
+                          setReadingToDelete(r);
+                        }}
+                      >
+                        <Trash2 size={14} /> Delete
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
+
+        <Pagination
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          total={pagination.total}
+          limit={pagination.limit}
+          onPageChange={setPage}
+        />
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(readingToDelete)}
+        title="Delete Sensor Reading?"
+        subjectLabel="Sensor Reading"
+        subjectName={readingToDelete ? `${readingToDelete.sensorId} (${readingToDelete.pressureBar} bar)` : ''}
+        warningText="This action cannot be undone."
+        confirmLabel="Delete Reading"
+        loading={deleting}
+        error={deleteError}
+        onConfirm={confirmDelete}
+        onCancel={() => {
+          if (!deleting) setReadingToDelete(null);
+        }}
+      />
     </div>
   );
 }

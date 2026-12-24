@@ -1,26 +1,48 @@
-import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Trash2 } from 'lucide-react';
 import api from '../api/client';
+import { useDataSync } from '../hooks/useDataSync';
+import ConfirmModal from '../components/ConfirmModal';
+import Pagination from '../components/Pagination';
 import StatusBadge from '../components/StatusBadge';
 
 export default function AlertsPage() {
   const [alerts, setAlerts] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 10, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [alertToDelete, setAlertToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
-  const load = () => {
-    setLoading(true);
+  const load = useCallback(() => {
+    const query = new URLSearchParams({ page: String(page), limit: '10' });
+    if (statusFilter !== 'all') query.set('status', statusFilter);
+
     api
-      .get('/alerts')
-      .then((res) => setAlerts(res.data))
+      .get(`/alerts?${query.toString()}`)
+      .then((res) => {
+        const items = res.data.data || [];
+        const pag = res.data.pagination || { total: items.length, page: 1, limit: 10, totalPages: 1 };
+        if (page > pag.totalPages && pag.totalPages >= 1) {
+          setPage(pag.totalPages);
+          return;
+        }
+        setAlerts(items);
+        setPagination(pag);
+      })
       .catch((err) => setError(err.response?.data?.error || 'Failed to load leakage alerts'))
       .finally(() => setLoading(false));
-  };
+  }, [page, statusFilter]);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
+
+  useDataSync(load);
 
   const acknowledge = async (id) => {
     try {
@@ -40,7 +62,21 @@ export default function AlertsPage() {
     }
   };
 
-  const filtered = alerts.filter((a) => (statusFilter === 'all' ? true : a.status === statusFilter));
+  const confirmDelete = async () => {
+    if (!alertToDelete || deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await api.delete(`/alerts/${alertToDelete._id}`);
+      setAlertToDelete(null);
+      setSuccess('Leakage alert deleted successfully.');
+      load();
+    } catch (err) {
+      setDeleteError(err.response?.data?.error || 'Failed to delete alert.');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <div>
@@ -55,7 +91,10 @@ export default function AlertsPage() {
               key={st}
               type="button"
               className={`btn btn-sm ${statusFilter === st ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => setStatusFilter(st)}
+              onClick={() => {
+                setStatusFilter(st);
+                setPage(1);
+              }}
               style={{ textTransform: 'capitalize' }}
             >
               {st}
@@ -65,16 +104,17 @@ export default function AlertsPage() {
       </header>
 
       {error && <div className="error-banner">{error}</div>}
+      {success && <div className="success-banner">{success}</div>}
 
       <div className="card">
         <div className="card-title">
           <span className="card-title-group">
-            <AlertTriangle size={18} color="var(--warning)" /> Incident Queue ({filtered.length})
+            <AlertTriangle size={18} color="var(--warning)" /> Incident Queue ({pagination.total})
           </span>
         </div>
         {loading ? (
           <div className="empty-state">Loading alerts...</div>
-        ) : filtered.length === 0 ? (
+        ) : alerts.length === 0 ? (
           <div className="empty-state">
             <CheckCircle2 size={26} color="var(--success)" />
             <div>No alerts match the selected status filter.</div>
@@ -93,7 +133,7 @@ export default function AlertsPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((a) => (
+                {alerts.map((a) => (
                   <tr key={a._id}>
                     <td>
                       <div className="cell-strong">{a.title}</div>
@@ -115,6 +155,17 @@ export default function AlertsPage() {
                             Resolve
                           </button>
                         )}
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          disabled={deleting && alertToDelete?._id === a._id}
+                          onClick={() => {
+                            setDeleteError('');
+                            setAlertToDelete(a);
+                          }}
+                        >
+                          <Trash2 size={14} /> Delete
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -123,7 +174,30 @@ export default function AlertsPage() {
             </table>
           </div>
         )}
+
+        <Pagination
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          total={pagination.total}
+          limit={pagination.limit}
+          onPageChange={setPage}
+        />
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(alertToDelete)}
+        title="Delete Leakage Alert?"
+        subjectLabel="Alert"
+        subjectName={alertToDelete?.title || ''}
+        warningText="This action cannot be undone."
+        confirmLabel="Delete Alert"
+        loading={deleting}
+        error={deleteError}
+        onConfirm={confirmDelete}
+        onCancel={() => {
+          if (!deleting) setAlertToDelete(null);
+        }}
+      />
     </div>
   );
 }

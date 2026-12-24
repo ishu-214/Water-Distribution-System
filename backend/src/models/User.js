@@ -29,8 +29,8 @@ const userSchema = new mongoose.Schema(
     role: {
       type: String,
       enum: {
-        values: ['admin', 'engineer', 'operator', 'viewer'],
-        message: 'Role must be admin, engineer, operator, or viewer',
+        values: ['operator', 'engineer', 'viewer'],
+        message: 'Role must be operator, engineer, or viewer',
       },
       default: 'operator',
     },
@@ -62,6 +62,13 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.index({ role: 1, isActive: 1 });
+
+userSchema.pre('validate', function normalizeLegacyRole(next) {
+  if (this.role === 'admin') {
+    this.role = 'operator';
+  }
+  next();
+});
 
 userSchema.pre('save', async function hashPassword(next) {
   if (!this.isModified('password')) return next();
