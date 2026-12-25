@@ -1,0 +1,16 @@
+User-agent: *
+Allow: /login
+Disallow: /zones
+Disallow: /pipelines
+Disallow: /sensor-health
+Disallow: /sensors
+Disallow: /predictions
+Disallow: /alerts
+Disallow: /incidents
+Disallow: /complaints
+Disallow: /reports
+Disallow: /notifications
+Disallow: /users
+Disallow: /audit-logs
+Disallow: /settings
+Disallow: /api/

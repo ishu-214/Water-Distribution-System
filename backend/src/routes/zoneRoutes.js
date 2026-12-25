@@ -1,10 +1,11 @@
 const express = require('express');
 const zoneController = require('../controllers/zoneController');
-const { authenticate } = require('../middleware/auth');
+const { authenticate, authorize } = require('../middleware/auth');
 
 const router = express.Router();
 
 router.use(authenticate);
+router.use(authorize('admin', 'operator', 'engineer', 'viewer'));
 router.get('/', zoneController.list);
 router.get('/:id', zoneController.getById);
 router.post('/', zoneController.create);

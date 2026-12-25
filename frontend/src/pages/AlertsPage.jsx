@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Trash2 } from 'lucide-react';
 import api from '../api/client';
 import { useDataSync } from '../hooks/useDataSync';
@@ -62,6 +63,40 @@ export default function AlertsPage() {
     }
   };
 
+  const verifyAlert = async (id) => {
+    try {
+      await api.patch(`/alerts/${id}/verify`, { note: 'Verified leakage via operator review' });
+      setSuccess('Leakage alert verified.');
+      load();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to verify alert');
+    }
+  };
+
+  const markFalseAlarm = async (id) => {
+    const reason = window.prompt('Enter mandatory reason for marking this alert as a false alarm:');
+    if (!reason || !reason.trim()) return;
+    try {
+      await api.patch(`/alerts/${id}/false-alarm`, { reason: reason.trim() });
+      setSuccess('Alert marked as false alarm.');
+      load();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to mark false alarm');
+    }
+  };
+
+  const createIncidentFromAlert = async (alert) => {
+    setError('');
+    setSuccess('');
+    try {
+      const { data } = await api.post('/incidents', { alertId: alert._id });
+      setSuccess(`Incident ${data.incidentCode} created from verified alert.`);
+      load();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to create incident');
+    }
+  };
+
   const confirmDelete = async () => {
     if (!alertToDelete || deleting) return;
     setDeleting(true);
@@ -80,28 +115,22 @@ export default function AlertsPage() {
 
   return (
     <div>
-      <header className="page-header">
-        <div>
-          <h1 className="page-title">Leakage Alerts Console</h1>
-          <p className="page-subtitle">Real-time anomaly notifications triggered by ML leakage predictions</p>
-        </div>
-        <div className="header-actions">
-          {['all', 'open', 'acknowledged', 'resolved'].map((st) => (
-            <button
-              key={st}
-              type="button"
-              className={`btn btn-sm ${statusFilter === st ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => {
-                setStatusFilter(st);
-                setPage(1);
-              }}
-              style={{ textTransform: 'capitalize' }}
-            >
-              {st}
-            </button>
-          ))}
-        </div>
-      </header>
+      <div className="page-toolbar">
+        {['all', 'open', 'acknowledged', 'investigating', 'verified', 'false_positive', 'resolved'].map((st) => (
+          <button
+            key={st}
+            type="button"
+            className={`btn btn-sm ${statusFilter === st ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => {
+              setStatusFilter(st);
+              setPage(1);
+            }}
+            style={{ textTransform: 'capitalize' }}
+          >
+            {st}
+          </button>
+        ))}
+      </div>
 
       {error && <div className="error-banner">{error}</div>}
       {success && <div className="success-banner">{success}</div>}
@@ -129,7 +158,7 @@ export default function AlertsPage() {
                   <th>Severity</th>
                   <th>Status</th>
                   <th>Created</th>
-                  <th>Actions</th>
+                  <th className="col-actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -143,15 +172,35 @@ export default function AlertsPage() {
                     <td><StatusBadge value={a.severity} /></td>
                     <td><StatusBadge value={a.status} /></td>
                     <td>{new Date(a.createdAt).toLocaleString()}</td>
-                    <td>
-                      <div className="header-actions">
+                    <td className="col-actions">
+                      <div className="table-actions">
                         {a.status === 'open' && (
                           <button type="button" className="btn btn-secondary btn-sm" onClick={() => acknowledge(a._id)}>
                             Acknowledge
                           </button>
                         )}
-                        {a.status !== 'resolved' && (
-                          <button type="button" className="btn btn-primary btn-sm" onClick={() => resolve(a._id)}>
+                        {(a.status === 'open' || a.status === 'acknowledged' || a.status === 'investigating') && (
+                          <>
+                            <button type="button" className="btn btn-primary btn-sm" onClick={() => verifyAlert(a._id)}>
+                              Verify
+                            </button>
+                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => markFalseAlarm(a._id)}>
+                              False Alarm
+                            </button>
+                          </>
+                        )}
+                        {a.status === 'verified' && !a.linkedIncident && (
+                          <button type="button" className="btn btn-primary btn-sm" onClick={() => createIncidentFromAlert(a)}>
+                            Create Incident
+                          </button>
+                        )}
+                        {a.linkedIncident && (
+                          <Link to="/incidents" className="btn btn-secondary btn-sm">
+                            {a.linkedIncident.incidentCode}
+                          </Link>
+                        )}
+                        {a.status !== 'resolved' && a.status !== 'false_positive' && (
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => resolve(a._id)}>
                             Resolve
                           </button>
                         )}

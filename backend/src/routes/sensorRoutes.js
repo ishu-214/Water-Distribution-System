@@ -1,15 +1,15 @@
 const express = require('express');
 const sensorController = require('../controllers/sensorController');
-const { authenticate } = require('../middleware/auth');
+const { authenticate, authorize } = require('../middleware/auth');
 
 const router = express.Router();
 
 router.use(authenticate);
-router.get('/', sensorController.list);
-router.get('/:id', sensorController.getById);
-router.post('/', sensorController.create);
-router.post('/analyze', sensorController.ingestAndAnalyze);
-router.put('/:id', sensorController.update);
-router.delete('/:id', sensorController.remove);
+router.get('/', authorize('admin', 'operator', 'engineer', 'viewer', 'technician'), sensorController.list);
+router.get('/:id', authorize('admin', 'operator', 'engineer', 'viewer', 'technician'), sensorController.getById);
+router.post('/', authorize('admin', 'operator', 'engineer', 'viewer'), sensorController.create);
+router.post('/analyze', authorize('admin', 'operator', 'engineer', 'viewer'), sensorController.ingestAndAnalyze);
+router.put('/:id', authorize('admin', 'operator', 'engineer', 'viewer'), sensorController.update);
+router.delete('/:id', authorize('admin', 'operator', 'engineer', 'viewer'), sensorController.remove);
 
 module.exports = router;

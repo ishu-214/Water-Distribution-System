@@ -27,4 +27,10 @@ async function checkMlHealth() {
   return response.data;
 }
 
-module.exports = { predictLeakage, checkMlHealth };
+async function retrainMlModel() {
+  const url = `${getMlBaseUrl()}/retrain`;
+  const response = await axios.post(url, {}, { timeout: 15000 });
+  return response.data;
+}
+
+module.exports = { predictLeakage, checkMlHealth, retrainMlModel };

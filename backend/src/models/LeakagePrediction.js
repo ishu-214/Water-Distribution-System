@@ -62,6 +62,22 @@ const leakagePredictionSchema = new mongoose.Schema(
       default: Date.now,
       index: true,
     },
+    actualOutcome: {
+      type: String,
+      enum: ['pending', 'confirmed_leak', 'false_alarm'],
+      default: 'pending',
+    },
+    outcomeNotes: {
+      type: String,
+      trim: true,
+    },
+    outcomeRecordedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    outcomeRecordedAt: {
+      type: Date,
+    },
     isDemoData: {
       type: Boolean,
       default: false,

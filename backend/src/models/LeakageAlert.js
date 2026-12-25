@@ -36,8 +36,12 @@ const leakageAlertSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['open', 'acknowledged', 'investigating', 'resolved', 'false_positive'],
+      enum: ['open', 'acknowledged', 'investigating', 'verified', 'resolved', 'false_positive'],
       default: 'open',
+    },
+    assignedTo: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
     },
     acknowledgedBy: {
       type: mongoose.Schema.Types.ObjectId,
@@ -45,6 +49,21 @@ const leakageAlertSchema = new mongoose.Schema(
     },
     acknowledgedAt: {
       type: Date,
+    },
+    verifiedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    verifiedAt: {
+      type: Date,
+    },
+    investigationNotes: {
+      type: String,
+      trim: true,
+    },
+    falseAlarmReason: {
+      type: String,
+      trim: true,
     },
     resolvedBy: {
       type: mongoose.Schema.Types.ObjectId,
@@ -73,6 +92,14 @@ const leakageAlertSchema = new mongoose.Schema(
       enum: ['normal', 'leakage', 'auto', null],
       default: null,
     },
+    history: [
+      {
+        status: String,
+        note: String,
+        changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        changedAt: { type: Date, default: Date.now },
+      },
+    ],
   },
   {
     collection: 'leakage_alerts',

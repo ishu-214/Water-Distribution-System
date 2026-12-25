@@ -72,3 +72,9 @@ Open `http://localhost:5173`, click **Create Account** to register your user, an
   - Check `Invoke-RestMethod -Uri http://127.0.0.1:8000/health` returns `"status": "ok"`.
   - Confirm `ML_SERVICE_URL=http://127.0.0.1:8000` is set in `backend/.env`.
   - If the ML service was offline during initial backend startup, start the ML service and restart the backend (or run `npm run seed` in `backend/`) to automatically complete any `mlStatus: 'pending'` predictions.
+
+## Deployment, Security & Backup Recommendations
+
+- **HTTPS & Secrets**: Terminate TLS at a reverse proxy (Nginx/Caddy) in production and set a strong `JWT_SECRET` plus SMTP credentials (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) in `backend/.env`.
+- **MongoDB Backup**: Schedule periodic backups with `mongodump --db water_leakage_db --out ./backups/$(date +%F)` and restore via `mongorestore`.
+- **API Documentation**: Interactive Swagger/OpenAPI docs are served at `http://127.0.0.1:5000/api-docs`.

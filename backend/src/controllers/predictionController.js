@@ -1,7 +1,8 @@
 const { LeakagePrediction, SensorReading, Pipeline, LeakageAlert } = require('../models');
 const { createCrudHandlers } = require('./crudFactory');
-const { predictLeakage } = require('../services/mlService');
+const { predictLeakage, checkMlHealth, retrainMlModel } = require('../services/mlService');
 const { emitDataChange } = require('../services/syncEvents');
+const { logAudit } = require('../services/auditService');
 const { withSafeTransaction } = require('../utils/withTransaction');
 
 const baseCrud = createCrudHandlers(LeakagePrediction, {
@@ -74,8 +75,96 @@ async function remove(req, res, next) {
   }
 }
 
+async function getEvaluationMetrics(req, res, next) {
+  try {
+    const [totalPredictions, leakPredictions, labelledAlerts, mlHealth] = await Promise.all([
+      LeakagePrediction.countDocuments(),
+      LeakagePrediction.countDocuments({ leakDetected: true }),
+      LeakageAlert.find({ status: { $in: ['verified', 'false_positive', 'resolved'] } }).select('status'),
+      checkMlHealth().catch(() => null),
+    ]);
+
+    const truePositives = labelledAlerts.filter((a) => a.status === 'verified' || a.status === 'resolved').length;
+    const falsePositives = labelledAlerts.filter((a) => a.status === 'false_positive').length;
+    const labelledTotal = truePositives + falsePositives;
+    const precision = labelledTotal > 0 ? Number((truePositives / labelledTotal).toFixed(4)) : null;
+
+    res.json({
+      totalPredictions,
+      leakPredictions,
+      normalPredictions: totalPredictions - leakPredictions,
+      labelledOutcomes: {
+        sufficientData: labelledTotal > 0,
+        labelledTotal,
+        truePositives,
+        falsePositives,
+        precision,
+      },
+      mlService: mlHealth,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function recordOutcome(req, res, next) {
+  try {
+    const { actualOutcome, outcomeNotes } = req.body || {};
+    if (!['confirmed_leak', 'false_alarm', 'pending'].includes(actualOutcome)) {
+      return res.status(400).json({ error: 'actualOutcome must be confirmed_leak, false_alarm, or pending' });
+    }
+
+    const existing = await LeakagePrediction.findById(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Leakage prediction not found' });
+
+    const updated = await LeakagePrediction.findByIdAndUpdate(
+      req.params.id,
+      {
+        $set: {
+          actualOutcome,
+          outcomeNotes: typeof outcomeNotes === 'string' ? outcomeNotes.trim() : existing.outcomeNotes,
+          outcomeRecordedBy: req.user._id,
+          outcomeRecordedAt: new Date(),
+        },
+      },
+      { new: true, runValidators: true }
+    ).populate('pipelineId zoneId sensorReadingId');
+
+    await logAudit({
+      req,
+      action: 'record_prediction_outcome',
+      module: 'predictions',
+      recordId: updated._id,
+      previousState: { actualOutcome: existing.actualOutcome },
+      newState: { actualOutcome: updated.actualOutcome },
+    });
+    emitDataChange('predictions', 'update', updated._id);
+    res.json(updated);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function triggerRetrain(req, res, next) {
+  try {
+    const result = await retrainMlModel();
+    await logAudit({
+      req,
+      action: 'retrain_ml_model',
+      module: 'predictions',
+      newState: result,
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   ...baseCrud,
   runPredictionForReading,
   remove,
+  getEvaluationMetrics,
+  recordOutcome,
+  triggerRetrain,
 };

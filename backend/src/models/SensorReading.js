@@ -67,8 +67,13 @@ const sensorReadingSchema = new mongoose.Schema(
     },
     source: {
       type: String,
-      enum: ['user', 'seed_demo', 'live_demo'],
+      enum: ['user', 'iot_real', 'csv_import', 'seed_demo', 'live_demo'],
       default: 'user',
+      index: true,
+    },
+    importBatchId: {
+      type: String,
+      trim: true,
       index: true,
     },
     simulationScenario: {

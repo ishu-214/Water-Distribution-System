@@ -77,15 +77,6 @@ export default function SettingsPage() {
 
   return (
     <div>
-      <header className="page-header">
-        <div>
-          <h1 className="page-title">Account Settings</h1>
-          <p className="page-subtitle">
-            LEAKVISION ML &mdash; Manage your profile and security credentials
-          </p>
-        </div>
-      </header>
-
       <div className="grid-2">
         <section className="card" aria-label="Profile Settings">
           <div className="card-title">

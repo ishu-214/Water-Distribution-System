@@ -85,6 +85,9 @@ describe('LEAKVISION ML — Settings, Pagination, & Delete All Demo Data', () =>
   });
 
   it('deletes only system-generated demo data via DELETE /api/demo while preserving users and user-created records', async () => {
+    const unauthDel = await request('DELETE', '/api/demo');
+    assert.equal(unauthDel.status, 401);
+
     const userZone = await DistributionZone.create({
       zoneCode: 'USER-KEEP-01',
       name: 'User Owned Zone',
@@ -94,13 +97,42 @@ describe('LEAKVISION ML — Settings, Pagination, & Delete All Demo Data', () =>
       source: 'user',
     });
 
+    // Also create a demo zone referenced by a genuine user pipeline -> must be protected from orphan deletion
+    const referencedDemoZone = await DistributionZone.create({
+      zoneCode: 'DEMO-REF-ZONE',
+      name: 'Referenced Demo Zone',
+      district: 'East',
+      targetPressureBar: 3.5,
+      isDemoData: true,
+      source: 'seed_demo',
+    });
+    const userPipeOnDemoZone = await Pipeline.create({
+      pipelineCode: 'USER-PIPE-01',
+      name: 'User Pipe On Demo Zone',
+      zoneId: referencedDemoZone._id,
+      material: 'hdpe',
+      diameterMm: 300,
+      lengthMeters: 1000,
+      installYear: 2022,
+      isDemoData: false,
+      source: 'user',
+    });
+
     const delRes = await request('DELETE', '/api/demo', null, token);
     assert.equal(delRes.status, 200);
+    assert.equal(delRes.data.message, 'Demo data deleted successfully.');
     assert.equal(delRes.data.deleted.zones, 13);
+
+    // Repeated call on empty demo collections succeeds safely with 0 deletions
+    const repeatRes = await request('DELETE', '/api/demo', null, token);
+    assert.equal(repeatRes.status, 200);
+    assert.equal(repeatRes.data.deleted.total, 0);
 
     assert.equal(await User.countDocuments(), 1);
     assert.ok(await DistributionZone.findById(userZone._id));
-    assert.equal(await DistributionZone.countDocuments({ isDemoData: true }), 0);
+    assert.ok(await DistributionZone.findById(referencedDemoZone._id));
+    assert.ok(await Pipeline.findById(userPipeOnDemoZone._id));
+    assert.equal(await DistributionZone.countDocuments({ _id: { $ne: referencedDemoZone._id }, isDemoData: true }), 0);
   });
 
   it('updates profile full name (keeping email read-only) and securely updates password', async () => {

@@ -55,7 +55,22 @@ async function ingestAndAnalyze(req, res, next) {
 
     let alert = null;
     if (prediction.leakDetected && prediction.severity !== 'none') {
-      const existingAlert = await LeakageAlert.exists({ predictionId: prediction._id });
+      const groupingMinutes = Number(process.env.ALERT_GROUPING_WINDOW_MINUTES || 15);
+      const windowStart = new Date(Date.now() - groupingMinutes * 60 * 1000);
+      const existingAlert = await LeakageAlert.findOne({
+        $or: [
+          { predictionId: prediction._id },
+          ...(groupingMinutes > 0
+            ? [
+                {
+                  pipelineId: pipeline._id,
+                  status: { $in: ['open', 'acknowledged', 'investigating', 'verified'] },
+                  createdAt: { $gte: windowStart },
+                },
+              ]
+            : []),
+        ],
+      });
       if (!existingAlert) {
         alert = await LeakageAlert.create({
           predictionId: prediction._id,
@@ -65,6 +80,8 @@ async function ingestAndAnalyze(req, res, next) {
           message: `ML model detected ${prediction.leakageType} (${Math.round(prediction.leakProbability * 100)}% probability, est. loss ${prediction.estimatedLossLph} L/h) at sensor ${reading.sensorId}.`,
           severity: prediction.severity,
         });
+      } else {
+        alert = existingAlert;
       }
 
       await Pipeline.findByIdAndUpdate(pipeline._id, { status: 'leak_suspected' });

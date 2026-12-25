@@ -14,7 +14,7 @@ function signToken(user) {
   return jwt.sign(
     {
       sub: user._id.toString(),
-      role: user.role === 'admin' ? 'operator' : user.role,
+      role: user.role,
       tokenVersion: user.tokenVersion,
     },
     secret,
@@ -22,15 +22,30 @@ function signToken(user) {
   );
 }
 
+function extractCookieToken(cookieHeader) {
+  if (!cookieHeader || typeof cookieHeader !== 'string') return '';
+  const pairs = cookieHeader.split(';');
+  for (const pair of pairs) {
+    const idx = pair.indexOf('=');
+    if (idx === -1) continue;
+    const key = pair.slice(0, idx).trim();
+    if (key === 'wl_session') {
+      return decodeURIComponent(pair.slice(idx + 1).trim());
+    }
+  }
+  return '';
+}
+
 async function authenticate(req, res, next) {
   try {
     const authHeader = req.headers.authorization || '';
-    const queryToken = typeof req.query?.token === 'string' ? req.query.token.trim() : '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : queryToken;
+    const cookieToken = extractCookieToken(req.headers.cookie);
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : cookieToken;
 
     if (!token) {
-      return res.status(401).json({ error: 'Authentication required. Provide a Bearer token.' });
+      return res.status(401).json({ error: 'Authentication required. Provide a Bearer token or valid session.' });
     }
+
     const secret = process.env.JWT_SECRET;
     if (!secret) {
       return res.status(500).json({ error: 'Server JWT configuration is missing' });
@@ -39,7 +54,7 @@ async function authenticate(req, res, next) {
     const payload = jwt.verify(token, secret);
     const user = await User.findById(payload.sub).select('+activeTokenHash');
 
-    if (!user || !user.isActive) {
+    if (!user || !user.isActive || user.isDeleted) {
       return res.status(401).json({ error: 'Invalid or deactivated user account' });
     }
 
@@ -49,10 +64,6 @@ async function authenticate(req, res, next) {
 
     if (user.activeTokenHash && user.activeTokenHash !== hashToken(token)) {
       return res.status(401).json({ error: 'Token has been revoked. Please sign in again.' });
-    }
-
-    if (user.role === 'admin') {
-      user.role = 'operator';
     }
 
     req.user = user;
@@ -65,4 +76,13 @@ async function authenticate(req, res, next) {
   }
 }
 
-module.exports = { authenticate, signToken, hashToken };
+function authorize(...roles) {
+  return (req, res, next) => {
+    if (!req.user || !roles.includes(req.user.role)) {
+      return res.status(403).json({ error: 'Insufficient permissions for this action' });
+    }
+    next();
+  };
+}
+
+module.exports = { authenticate, authorize, signToken, hashToken };

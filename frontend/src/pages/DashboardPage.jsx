@@ -14,11 +14,11 @@ import {
 import {
   Activity,
   AlertTriangle,
-  Bell,
   CheckCircle2,
   GitBranch,
+  MessageSquareWarning,
   Radio,
-  User as UserIcon,
+  Wrench,
 } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -29,14 +29,36 @@ import StatusBadge from '../components/StatusBadge';
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const role = user?.role || 'operator';
+
   const [dash, setDash] = useState(null);
   const [pipelines, setPipelines] = useState([]);
   const [readings, setReadings] = useState([]);
   const [predictions, setPredictions] = useState([]);
+  const [techIncidents, setTechIncidents] = useState([]);
+  const [citizenComplaints, setCitizenComplaints] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
   const loadDashboard = useCallback(() => {
+    if (role === 'citizen') {
+      api
+        .get('/complaints?limit=50')
+        .then((res) => setCitizenComplaints(res.data.data || []))
+        .catch((err) => setError(err.response?.data?.error || 'Failed to load citizen dashboard'))
+        .finally(() => setLoading(false));
+      return;
+    }
+
+    if (role === 'technician') {
+      api
+        .get('/incidents?limit=50')
+        .then((res) => setTechIncidents(res.data.data || []))
+        .catch((err) => setError(err.response?.data?.error || 'Failed to load technician dashboard'))
+        .finally(() => setLoading(false));
+      return;
+    }
+
     Promise.all([
       api.get('/reports/dashboard'),
       api.get('/pipelines'),
@@ -51,7 +73,7 @@ export default function DashboardPage() {
       })
       .catch((err) => setError(err.response?.data?.error || 'Failed to load network dashboard'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [role]);
 
   useEffect(() => {
     loadDashboard();
@@ -60,14 +82,108 @@ export default function DashboardPage() {
   useDataSync(loadDashboard);
 
   if (error) return <div className="error-banner">{error}</div>;
-  if (loading || !dash) {
+  if (loading) {
     return (
       <div className="card empty-state">
         <Activity size={24} color="var(--cyan)" />
-        <div>Loading real-time water distribution telemetry...</div>
+        <div>Loading real-time LEAKVISION ML telemetry...</div>
       </div>
     );
   }
+
+  // Citizen Dashboard
+  if (role === 'citizen') {
+    const pending = citizenComplaints.filter((c) => ['submitted', 'received', 'under_review'].includes(c.status)).length;
+    const inProgress = citizenComplaints.filter((c) => ['assigned', 'in_progress'].includes(c.status)).length;
+    const resolved = citizenComplaints.filter((c) => c.status === 'resolved').length;
+
+    return (
+      <div>
+        <section className="grid-4" aria-label="Citizen complaint summary">
+          <StatCard label="Submitted Complaints" value={citizenComplaints.length} subtext="Total reported" icon={MessageSquareWarning} color="#06B6D4" />
+          <StatCard label="Pending Review" value={pending} subtext="Awaiting operator triage" icon={Activity} color="#F59E0B" />
+          <StatCard label="Under Investigation" value={inProgress} subtext="Assigned to field crew" icon={Wrench} color="#3B82F6" />
+          <StatCard label="Resolved Complaints" value={resolved} subtext="Verified complete" icon={CheckCircle2} color="#10B981" />
+        </section>
+        <div className="card">
+          <div className="card-title">
+            <span>My Recent Complaints</span>
+            <Link to="/complaints" className="btn btn-primary btn-sm">Open Citizen Portal</Link>
+          </div>
+          {citizenComplaints.length === 0 ? (
+            <div className="empty-state">No complaints submitted yet.</div>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Code</th><th>Title</th><th>Location</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  {citizenComplaints.slice(0, 6).map((c) => (
+                    <tr key={c._id}>
+                      <td className="cell-strong">{c.complaintCode}</td>
+                      <td>{c.title}</td>
+                      <td>{c.location}</td>
+                      <td><StatusBadge value={c.status} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Maintenance Technician Dashboard
+  if (role === 'technician') {
+    const pending = techIncidents.filter((i) => i.status === 'assigned').length;
+    const inProg = techIncidents.filter((i) => i.status === 'in_progress').length;
+    const completed = techIncidents.filter((i) => ['awaiting_verification', 'resolved', 'closed'].includes(i.status)).length;
+    const highPrio = techIncidents.filter((i) => ['high', 'critical'].includes(i.priority)).length;
+
+    return (
+      <div>
+        <section className="grid-4" aria-label="Technician task summary">
+          <StatCard label="Assigned Incidents" value={techIncidents.length} subtext="Total assigned to you" icon={Wrench} color="#06B6D4" />
+          <StatCard label="Pending Tasks" value={pending} subtext={`${highPrio} high/critical priority`} icon={AlertTriangle} color="#F59E0B" />
+          <StatCard label="In-Progress Repairs" value={inProg} subtext="Active field work" icon={Activity} color="#3B82F6" />
+          <StatCard label="Completed / Submitted" value={completed} subtext="Awaiting or verified" icon={CheckCircle2} color="#10B981" />
+        </section>
+        <div className="card">
+          <div className="card-title">
+            <span>Assigned Maintenance Queue</span>
+            <Link to="/incidents" className="btn btn-primary btn-sm">Update Repairs</Link>
+          </div>
+          {techIncidents.length === 0 ? (
+            <div className="empty-state">No incidents assigned to you right now.</div>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Code</th><th>Title</th><th>Pipeline</th><th>Priority</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  {techIncidents.slice(0, 8).map((i) => (
+                    <tr key={i._id}>
+                      <td className="cell-strong">{i.incidentCode}</td>
+                      <td>{i.title}</td>
+                      <td>{i.pipelineId?.pipelineCode || '—'}</td>
+                      <td><StatusBadge value={i.priority} /></td>
+                      <td><StatusBadge value={i.status} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (!dash) return null;
 
   const latestBySensor = new Map();
   for (const r of readings) {
@@ -98,36 +214,11 @@ export default function DashboardPage() {
 
   return (
     <div>
-      <header className="page-header">
-        <div>
-          <h1 className="page-title">LEAKVISION ML &mdash; Operations Dashboard</h1>
-          <p className="page-subtitle">
-            INTELLIGENT WATER DISTRIBUTION AND LEAKAGE DETECTION SYSTEM USING MACHINE LEARNING
-          </p>
-        </div>
-
-        <div className="header-actions">
-          <div className="badge badge-info">
-            <span className="live-dot" /> Monitoring Active
-          </div>
-          <Link to="/alerts" className="icon-pill-btn" aria-label="View leakage alerts">
-            <Bell size={18} />
-            {dash.counts.openAlerts > 0 && (
-              <span className="alert-count-dot">{dash.counts.openAlerts}</span>
-            )}
-          </Link>
-          <Link to="/settings" className="user-chip" style={{ textDecoration: 'none', color: 'inherit' }}>
-            <UserIcon size={15} color="var(--cyan)" />
-            <span>{user?.name || 'Operator'}</span>
-          </Link>
-        </div>
-      </header>
-
       <section className="grid-4" aria-label="Key performance indicators">
         <StatCard
-          label="Total Sensors & Readings"
+          label="Sensors & Readings"
           value={dash.counts.totalReadings}
-          subtext={`${uniqueSensors.length} active sensors · ${dash.counts.totalPredictions ?? 0} ML predictions`}
+          subtext={`${dash.counts.totalSensors ?? uniqueSensors.length} sensors · ${dash.counts.healthySensors ?? 0} online`}
           icon={Radio}
           color="#06B6D4"
         />
@@ -139,16 +230,16 @@ export default function DashboardPage() {
           color="#3B82F6"
         />
         <StatCard
-          label="Leakage Alerts"
+          label="Alerts & Incidents"
           value={dash.counts.openAlerts}
-          subtext={`${dash.counts.activeLeaks} leaks detected · ${dash.counts.resolvedAlerts ?? 0} resolved`}
+          subtext={`${dash.counts.openIncidents ?? 0} open incidents · ${dash.counts.pendingVerification ?? 0} awaiting verify`}
           icon={AlertTriangle}
           color="#F59E0B"
         />
         <StatCard
           label="Normal Pipelines"
           value={dash.counts.normalPipelines ?? normalPipelines}
-          subtext={`${dash.counts.normalPredictions ?? 0} normal / ${dash.counts.totalPredictions ?? 0} predictions`}
+          subtext={`${dash.counts.normalPredictions ?? 0} normal / ${dash.counts.totalPredictions ?? 0} ML predictions`}
           icon={CheckCircle2}
           color="#10B981"
         />
@@ -188,22 +279,8 @@ export default function DashboardPage() {
                       color: '#F8FAFC',
                     }}
                   />
-                  <Area
-                    type="monotone"
-                    dataKey="pressure"
-                    name="Pressure (bar)"
-                    stroke="#06B6D4"
-                    fill="url(#gradPressure)"
-                    strokeWidth={2}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="flow"
-                    name="Flow (L/s)"
-                    stroke="#3B82F6"
-                    fill="url(#gradFlow)"
-                    strokeWidth={2}
-                  />
+                  <Area type="monotone" dataKey="pressure" name="Pressure (bar)" stroke="#06B6D4" fill="url(#gradPressure)" strokeWidth={2} />
+                  <Area type="monotone" dataKey="flow" name="Flow (L/s)" stroke="#3B82F6" fill="url(#gradFlow)" strokeWidth={2} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -231,12 +308,7 @@ export default function DashboardPage() {
                       color: '#F8FAFC',
                     }}
                   />
-                  <Bar
-                    dataKey="probability"
-                    name="Leak Probability (%)"
-                    fill="#3B82F6"
-                    radius={[6, 6, 0, 0]}
-                  />
+                  <Bar dataKey="probability" name="Leak Probability (%)" fill="#3B82F6" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -311,10 +383,7 @@ export default function DashboardPage() {
                       <StatusBadge value={p.status} />
                     </div>
                     <div className="progress-track">
-                      <div
-                        className="progress-fill"
-                        style={{ width: `${healthPct}%`, background: fillColor }}
-                      />
+                      <div className="progress-fill" style={{ width: `${healthPct}%`, background: fillColor }} />
                     </div>
                   </div>
                 );

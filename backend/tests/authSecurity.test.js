@@ -66,14 +66,15 @@ describe('Auth Security & Uniform Access Control', () => {
     operatorToken = res.data.token;
   });
 
-  it('2. rejects admin or unexpected role values on registration', async () => {
-    const adminAttempt = await request('POST', '/api/auth/register', {
-      name: 'Fake Admin',
-      email: 'fakeadmin@waternet.local',
+  it('2. allows the four supported roles and rejects unexpected role values on registration', async () => {
+    const adminReg = await request('POST', '/api/auth/register', {
+      name: 'Reg Admin',
+      email: 'regadmin@waternet.local',
       password: 'Password123!',
       role: 'admin',
     });
-    assert.equal(adminAttempt.status, 400);
+    assert.equal(adminReg.status, 201);
+    assert.equal(adminReg.data.user.role, 'admin');
 
     const invalidRoleAttempt = await request('POST', '/api/auth/register', {
       name: 'Invalid Role',
@@ -102,23 +103,12 @@ describe('Auth Security & Uniform Access Control', () => {
     assert.equal(authZones.status, 200);
   });
 
-  it('5. safely normalizes legacy admin user documents to operator on login', async () => {
-    // Simulate an existing legacy admin user inserted directly in MongoDB
-    await User.collection.insertOne({
-      name: 'Legacy Admin',
-      email: 'legacyadmin@waternet.local',
-      password: await require('bcryptjs').hash('LegacyPassword123!', 10),
-      role: 'admin',
-      isActive: true,
-      tokenVersion: 0,
-    });
+  it('5. enforces admin-only access on /api/auth/users and /api/audit-logs', async () => {
+    const opUsers = await request('GET', '/api/auth/users', null, operatorToken);
+    assert.equal(opUsers.status, 403);
 
-    const res = await request('POST', '/api/auth/login', {
-      email: 'legacyadmin@waternet.local',
-      password: 'LegacyPassword123!',
-    });
-    assert.equal(res.status, 200);
-    assert.equal(res.data.user.role, 'operator');
+    const opAudit = await request('GET', '/api/audit-logs', null, operatorToken);
+    assert.equal(opAudit.status, 403);
   });
 
   it('6. returns consistent 401 on invalid credentials and enforces login rate limit', async () => {

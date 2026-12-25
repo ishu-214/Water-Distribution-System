@@ -5,7 +5,7 @@ import joblib
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score
+from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, confusion_matrix
 
 MODEL_PATH = Path(__file__).resolve().parent / "leak_model.joblib"
 MODEL_VERSION = "1.0.0"
@@ -95,7 +95,14 @@ def train_and_save_model(model_path: Path = MODEL_PATH) -> dict:
     type_clf = RandomForestClassifier(n_estimators=120, random_state=42)
     type_clf.fit(X_train, yt_train)
 
-    binary_acc = float(accuracy_score(yb_test, binary_clf.predict(X_test)))
+    y_pred_bin = binary_clf.predict(X_test)
+    binary_acc = float(accuracy_score(yb_test, y_pred_bin))
+    precision = float(precision_score(yb_test, y_pred_bin, zero_division=0))
+    recall = float(recall_score(yb_test, y_pred_bin, zero_division=0))
+    f1 = float(f1_score(yb_test, y_pred_bin, zero_division=0))
+    cm = confusion_matrix(yb_test, y_pred_bin).tolist()
+    tn, fp, fn, tp = confusion_matrix(yb_test, y_pred_bin).ravel()
+    false_alarm_rate = float(fp / max(1, (fp + tn)))
     type_acc = float(accuracy_score(yt_test, type_clf.predict(X_test)))
 
     bundle = {
@@ -106,6 +113,11 @@ def train_and_save_model(model_path: Path = MODEL_PATH) -> dict:
         "model_version": MODEL_VERSION,
         "metrics": {
             "binary_accuracy": round(binary_acc, 4),
+            "precision": round(precision, 4),
+            "recall": round(recall, 4),
+            "f1_score": round(f1, 4),
+            "false_alarm_rate": round(false_alarm_rate, 4),
+            "confusion_matrix": cm,
             "type_accuracy": round(type_acc, 4),
         },
     }

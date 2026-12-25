@@ -8,6 +8,7 @@ const {
 } = require('../models');
 const { predictLeakage } = require('../services/mlService');
 const { emitDataChange } = require('../services/syncEvents');
+const { deleteAllDemoRecords } = require('../services/demoCleanupService');
 
 function randBetween(min, max, decimals = 2) {
   const val = min + Math.random() * (max - min);
@@ -171,34 +172,9 @@ async function getSimulationActivity(req, res, next) {
 
 async function deleteAllDemoData(req, res, next) {
   try {
-    const demoFilter = {
-      $or: [{ isDemoData: true }, { source: { $in: ['seed_demo', 'live_demo'] } }],
-    };
-
-    const [alertsRes, predsRes, readingsRes, pipesRes, zonesRes, reportsRes] = await Promise.all([
-      LeakageAlert.deleteMany(demoFilter),
-      LeakagePrediction.deleteMany(demoFilter),
-      SensorReading.deleteMany(demoFilter),
-      Pipeline.deleteMany(demoFilter),
-      DistributionZone.deleteMany(demoFilter),
-      Report.deleteMany(demoFilter),
-    ]);
-
-    const deleted = {
-      zones: zonesRes.deletedCount || 0,
-      pipelines: pipesRes.deletedCount || 0,
-      readings: readingsRes.deletedCount || 0,
-      predictions: predsRes.deletedCount || 0,
-      alerts: alertsRes.deletedCount || 0,
-      reports: reportsRes.deletedCount || 0,
-    };
-    const total = Object.values(deleted).reduce((sum, n) => sum + n, 0);
-
+    const result = await deleteAllDemoRecords();
     emitDataChange('demo', 'delete_all');
-    res.json({
-      message: `Deleted ${total} system-generated demo record(s). User accounts and user-created records were preserved.`,
-      deleted: { ...deleted, total },
-    });
+    res.json(result);
   } catch (err) {
     next(err);
   }

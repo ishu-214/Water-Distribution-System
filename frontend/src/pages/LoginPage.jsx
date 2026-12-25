@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Droplets,
@@ -17,6 +17,7 @@ export default function LoginPage() {
     name: '',
     email: '',
     password: '',
+    role: '',
   });
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -24,6 +25,16 @@ export default function LoginPage() {
 
   const { login, register } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    let meta = document.querySelector('meta[name="robots"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.setAttribute('name', 'robots');
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute('content', 'index, follow');
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -137,7 +148,7 @@ export default function LoginPage() {
       </section>
 
       {/* Right Authentication Form */}
-      <section className="auth-form-panel">
+      <main className="auth-form-panel">
         <div className="card auth-card">
           <div style={{ marginBottom: '1.35rem' }}>
             <h2 style={{ fontSize: '1.45rem', fontWeight: 700, marginBottom: '0.3rem' }}>
@@ -221,6 +232,20 @@ export default function LoginPage() {
               </div>
             </div>
 
+            <div className="field">
+              <label htmlFor="auth-role">Account Type</label>
+              <div className="input-with-icon">
+                <UserIcon size={16} className="input-icon-left" />
+                <select id="auth-role" name="role" value={form.role} onChange={handleInputChange}>
+                  {!isRegister && <option value="">Auto-detect from Account</option>}
+                  <option value="operator">Network Operator</option>
+                  <option value="citizen">Citizen Portal</option>
+                  <option value="technician">Maintenance Technician</option>
+                  <option value="admin">Administrator</option>
+                </select>
+              </div>
+            </div>
+
             <button
               className="btn btn-primary btn-full"
               type="submit"
@@ -241,13 +266,15 @@ export default function LoginPage() {
               type="button"
               className="auth-link-btn"
               onClick={() => {
-                setIsRegister(!isRegister);
+                const nextRegister = !isRegister;
+                setIsRegister(nextRegister);
                 setError('');
                 setSuccess('');
                 setForm({
                   name: '',
                   email: '',
                   password: '',
+                  role: nextRegister ? 'operator' : '',
                 });
               }}
             >
@@ -255,7 +282,7 @@ export default function LoginPage() {
             </button>
           </div>
         </div>
-      </section>
+      </main>
     </div>
   );
 }

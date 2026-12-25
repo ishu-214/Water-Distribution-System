@@ -78,12 +78,23 @@ class LeakagePredictor:
                 severity = "low"
             estimated_loss_lph = round(max(40.0, flow_rate * leak_prob * 14.5), 2)
 
+        contributing_factors = []
+        if pressure_ratio < 0.65:
+            contributing_factors.append("Low pressure ratio relative to pipeline max pressure")
+        if flow_rate > 45.0:
+            contributing_factors.append("Elevated flow rate")
+        if acoustic > 45.0:
+            contributing_factors.append("Elevated acoustic vibration level")
+        if turbidity > 1.0:
+            contributing_factors.append("Increased water turbidity")
+
         return {
             "leak_detected": leak_detected,
             "leak_probability": round(leak_prob, 4),
             "severity": severity,
             "leakage_type": leakage_type,
             "estimated_loss_lph": estimated_loss_lph,
+            "contributing_factors": contributing_factors,
             "model_name": self.bundle["model_name"],
             "model_version": self.bundle["model_version"],
         }

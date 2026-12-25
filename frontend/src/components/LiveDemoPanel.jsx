@@ -71,8 +71,11 @@ export default function LiveDemoPanel({ pipelines = [], onSimulated }) {
     try {
       setRunning(false);
       const { data } = await api.delete('/demo');
+      const d = data.deleted || {};
       setConfirmClearOpen(false);
-      setSuccess(data.message);
+      setSuccess(
+        `Demo data deleted successfully. Removed — Zones: ${d.zones ?? 0}, Pipelines: ${d.pipelines ?? 0}, Readings: ${d.readings ?? 0}, Predictions: ${d.predictions ?? 0}, Alerts: ${d.alerts ?? 0}, Reports: ${d.reports ?? 0}.`
+      );
       loadActivity();
       if (onSimulated) onSimulated();
     } catch (err) {
@@ -234,8 +237,8 @@ export default function LiveDemoPanel({ pipelines = [], onSimulated }) {
         isOpen={confirmClearOpen}
         title="Delete All Demo Data?"
         subjectLabel="Scope"
-        subjectName="All system-generated demo Zones, Pipelines, Sensor Readings, ML Predictions, Leakage Alerts, and Demo Reports (isDemoData: true)"
-        warningText="Registered user accounts and genuine user-created records will NOT be deleted. This action cannot be undone."
+        subjectName="All system-generated demo Zones, Pipelines, Sensor Readings, ML Predictions, Leakage Alerts, and Demo Reports"
+        warningText="This action will permanently delete all system-generated demo records from the application. Genuine user-created records and accounts will not be affected."
         confirmLabel="Delete All Demo Data"
         loading={clearingDemo}
         error={clearError}

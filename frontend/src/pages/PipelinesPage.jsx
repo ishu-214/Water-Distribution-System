@@ -183,15 +183,6 @@ export default function PipelinesPage() {
 
   return (
     <div>
-      <header className="page-header">
-        <div>
-          <h1 className="page-title">Pipeline Monitoring</h1>
-          <p className="page-subtitle">
-            Interactive network topology, health indicators, sensor locations, and hydraulic statistics
-          </p>
-        </div>
-      </header>
-
       {error && <div className="error-banner">{error}</div>}
       {success && <div className="success-banner">{success}</div>}
 

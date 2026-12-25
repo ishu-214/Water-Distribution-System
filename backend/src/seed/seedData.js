@@ -3,6 +3,7 @@ const { connectDB, disconnectDB } = require('../config/db');
 const {
   DistributionZone,
   Pipeline,
+  Sensor,
   SensorReading,
   LeakagePrediction,
   LeakageAlert,
@@ -130,6 +131,31 @@ async function ensureDemoData() {
   }
   const pipelines = await Pipeline.find().sort({ pipelineCode: 1 });
   if (pipelines.length === 0) return summary;
+
+  // 2b. Sensors (10 registered sensors linked to the 10 pipelines & zones)
+  if ((await Sensor.countDocuments()) === 0) {
+    const sensorDocs = DEMO_READINGS_TEMPLATE.map((r, idx) => {
+      const pipeline = pipelines[idx % pipelines.length];
+      return {
+        sensorCode: r.sensorId,
+        name: `${pipeline.name} Sensor`,
+        pipelineId: pipeline._id,
+        zoneId: pipeline.zoneId,
+        status: idx % 5 === 2 ? 'warning' : 'online',
+        connectivity: 'connected',
+        batteryLevel: 82 + (idx % 16),
+        lastCommunicationAt: new Date(Date.now() - r.offsetMin * 60 * 1000),
+        maintenanceRequired: idx % 5 === 2,
+        location: pipeline.location
+          ? { lat: pipeline.location.startLat, lng: pipeline.location.startLng }
+          : undefined,
+        healthHistory: [{ status: 'online', batteryLevel: 95, note: 'Initialized demo sensor' }],
+        isDemoData: true,
+        source: 'seed_demo',
+      };
+    });
+    await Sensor.insertMany(sensorDocs);
+  }
 
   // 3. Sensor Readings (each referencing an existing Pipeline & Zone ObjectId)
   if ((await SensorReading.countDocuments()) === 0) {
