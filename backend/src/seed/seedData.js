@@ -1,6 +1,7 @@
 require('dotenv').config();
 const { connectDB, disconnectDB } = require('../config/db');
 const {
+  User,
   DistributionZone,
   Pipeline,
   Sensor,
@@ -335,16 +336,100 @@ async function resetDemoData() {
   return ensureDemoData();
 }
 
+/**
+ * Idempotently seed the 3 default internal staff/admin accounts for development.
+ * Never seeds Citizen accounts and never runs in production.
+ */
+async function seedDefaultUsers() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Default account seeding is disabled in production (NODE_ENV=production).');
+  }
+
+  const requiredEnv = [
+    ['SEED_ADMIN_PASSWORD', 'Administrator'],
+    ['SEED_OPERATOR_PASSWORD', 'Network Operator'],
+    ['SEED_TECHNICIAN_PASSWORD', 'Maintenance Technician'],
+  ];
+  const missing = requiredEnv.filter(([key]) => !process.env[key] || String(process.env[key]).trim().length < 8);
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing or invalid seed password environment variables (min 8 chars): ${missing.map(([k]) => k).join(', ')}`
+    );
+  }
+
+  const defaults = [
+    {
+      label: 'Administrator',
+      username: 'admin',
+      name: 'System Administrator',
+      email: 'admin@leakvision.com',
+      password: process.env.SEED_ADMIN_PASSWORD,
+      role: 'admin',
+      department: 'System Administration',
+    },
+    {
+      label: 'Network Operator',
+      username: 'operator',
+      name: 'Network Operator',
+      email: 'operator@leakvision.com',
+      password: process.env.SEED_OPERATOR_PASSWORD,
+      role: 'operator',
+      department: 'Water Operations',
+    },
+    {
+      label: 'Maintenance Technician',
+      username: 'technician',
+      name: 'Maintenance Technician',
+      email: 'technician@leakvision.com',
+      password: process.env.SEED_TECHNICIAN_PASSWORD,
+      role: 'technician',
+      department: 'Field Maintenance',
+    },
+  ];
+
+  const results = {};
+  for (const acct of defaults) {
+    const exists = await User.exists({ email: acct.email });
+    if (exists) {
+      console.log(`${acct.label}: Skipped`);
+      results[acct.role] = 'Skipped';
+    } else {
+      const user = new User({
+        username: acct.username,
+        name: acct.name,
+        email: acct.email,
+        password: acct.password,
+        role: acct.role,
+        department: acct.department,
+        isActive: true,
+      });
+      await user.save();
+      console.log(`${acct.label}: Created`);
+      results[acct.role] = 'Created';
+    }
+  }
+  console.log('Citizen: Not seeded.');
+  results.citizen = 'Not seeded';
+  return results;
+}
+
 if (require.main === module) {
   const shouldReset = process.argv.includes('--reset');
   connectDB()
-    .then(() => (shouldReset ? resetDemoData() : ensureDemoData()))
+    .then(async () => {
+      await (shouldReset ? resetDemoData() : ensureDemoData());
+      if (process.env.NODE_ENV !== 'production') {
+        await seedDefaultUsers();
+      } else {
+        console.log('[Seed] Skipping default user seeding in production.');
+      }
+    })
     .then(() => disconnectDB())
     .catch(async (err) => {
-      console.error('[Seed] Error:', err);
+      console.error('[Seed] Error:', err.message || err);
       await disconnectDB();
       process.exit(1);
     });
 }
 
-module.exports = { ensureDemoData, resetDemoData };
+module.exports = { ensureDemoData, resetDemoData, seedDefaultUsers };

@@ -47,12 +47,12 @@ describe('LEAKVISION ML — Settings, Pagination, & Delete All Demo Data', () =>
     });
     baseUrl = `http://127.0.0.1:${apiServer.address().port}`;
 
-    const reg = await request('POST', '/api/auth/register', {
-      name: 'Original Name',
-      email: userEmail,
-      password: 'Password123!',
-    });
-    token = reg.data.token;
+    const { User } = require('../src/models');
+    const { signToken, hashToken } = require('../src/middleware/auth');
+    const opUser = new User({ name: 'Original Name', email: userEmail, password: 'Password123!', role: 'operator' });
+    token = signToken(opUser);
+    opUser.activeTokenHash = hashToken(token);
+    await opUser.save();
   });
 
   after(async () => {

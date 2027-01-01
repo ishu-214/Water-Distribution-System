@@ -6,7 +6,10 @@ import {
   EyeOff,
   Lock,
   Mail,
+  Phone,
+  Shield,
   User as UserIcon,
+  Wrench,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -16,8 +19,8 @@ export default function LoginPage() {
   const [form, setForm] = useState({
     name: '',
     email: '',
+    phone: '',
     password: '',
-    role: '',
   });
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -44,8 +47,13 @@ export default function LoginPage() {
 
     try {
       if (isRegister) {
-        await register(form);
-        setSuccess('Account created successfully. Redirecting to console...');
+        await register({
+          name: form.name,
+          email: form.email,
+          phone: form.phone,
+          password: form.password,
+        });
+        setSuccess('Citizen account created successfully. Redirecting...');
       } else {
         await login(form.email, form.password);
       }
@@ -66,6 +74,27 @@ export default function LoginPage() {
     setForm((prev) => ({
       ...prev,
       [name]: value,
+    }));
+  };
+
+  const quickLoginConfig = import.meta.env.DEV ? __DEV_QUICK_LOGIN__ : null;
+
+  const handleQuickLoginSelect = (roleKey) => {
+    setError('');
+    setSuccess('');
+    if (roleKey === 'citizen') {
+      setForm((prev) => ({ ...prev, email: '', password: '' }));
+      return;
+    }
+    const emailByRole = {
+      admin: 'admin@leakvision.com',
+      operator: 'operator@leakvision.com',
+      technician: 'technician@leakvision.com',
+    };
+    setForm((prev) => ({
+      ...prev,
+      email: emailByRole[roleKey] || '',
+      password: quickLoginConfig?.[roleKey] || '',
     }));
   };
 
@@ -152,12 +181,12 @@ export default function LoginPage() {
         <div className="card auth-card">
           <div style={{ marginBottom: '1.35rem' }}>
             <h2 style={{ fontSize: '1.45rem', fontWeight: 700, marginBottom: '0.3rem' }}>
-              {isRegister ? 'Create Operator Account' : 'Welcome Back'}
+              {isRegister ? 'Create Citizen Account' : 'Welcome Back'}
             </h2>
             <p className="cell-muted">
               {isRegister
-                ? 'Register for LEAKVISION ML network monitoring access'
-                : 'Sign in to access your water distribution operations console'}
+                ? 'Register as a Citizen to report water leaks and track complaints'
+                : 'Sign in to access your LEAKVISION ML portal'}
             </p>
           </div>
 
@@ -232,19 +261,23 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <div className="field">
-              <label htmlFor="auth-role">Account Type</label>
-              <div className="input-with-icon">
-                <UserIcon size={16} className="input-icon-left" />
-                <select id="auth-role" name="role" value={form.role} onChange={handleInputChange}>
-                  {!isRegister && <option value="">Auto-detect from Account</option>}
-                  <option value="operator">Network Operator</option>
-                  <option value="citizen">Citizen Portal</option>
-                  <option value="technician">Maintenance Technician</option>
-                  <option value="admin">Administrator</option>
-                </select>
+            {isRegister && (
+              <div className="field">
+                <label htmlFor="auth-phone">Phone Number (optional)</label>
+                <div className="input-with-icon">
+                  <Phone size={16} className="input-icon-left" />
+                  <input
+                    id="auth-phone"
+                    type="tel"
+                    name="phone"
+                    autoComplete="off"
+                    value={form.phone}
+                    onChange={handleInputChange}
+                    placeholder="+1 555 0100"
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             <button
               className="btn btn-primary btn-full"
@@ -255,30 +288,51 @@ export default function LoginPage() {
               {loading
                 ? 'Authenticating...'
                 : isRegister
-                  ? 'Create Account'
+                  ? 'Register as Citizen'
                   : 'Sign In'}
             </button>
           </form>
 
+          {!isRegister && import.meta.env.DEV && quickLoginConfig && (
+            <div style={{ marginTop: '1.15rem', paddingTop: '1rem', borderTop: '1px solid var(--border)' }}>
+              <div className="cell-muted" style={{ fontSize: '0.75rem', fontWeight: 600, marginBottom: '0.55rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Development Quick Login
+              </div>
+              <div className="grid-2-compact" style={{ gap: '0.5rem' }}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleQuickLoginSelect('admin')}>
+                  <Shield size={13} /> Administrator
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleQuickLoginSelect('operator')}>
+                  <Droplets size={13} /> Network Operator
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleQuickLoginSelect('technician')}>
+                  <Wrench size={13} /> Maintenance Technician
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleQuickLoginSelect('citizen')}>
+                  <UserIcon size={13} /> Citizen
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="auth-footer-switch">
-            {isRegister ? 'Already have an account? ' : 'Need operator access? '}
+            {isRegister ? 'Already have an account? ' : 'Citizen reporting a water issue? '}
             <button
               type="button"
               className="auth-link-btn"
               onClick={() => {
-                const nextRegister = !isRegister;
-                setIsRegister(nextRegister);
+                setIsRegister(!isRegister);
                 setError('');
                 setSuccess('');
                 setForm({
                   name: '',
                   email: '',
+                  phone: '',
                   password: '',
-                  role: nextRegister ? 'operator' : '',
                 });
               }}
             >
-              {isRegister ? 'Sign In' : 'Create Account'}
+              {isRegister ? 'Sign In' : 'Register as Citizen'}
             </button>
           </div>
         </div>

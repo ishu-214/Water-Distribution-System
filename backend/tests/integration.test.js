@@ -90,16 +90,18 @@ describe('Water Distribution System — MongoDB + Express + ML Integration', () 
   });
 
   it('supports auth (bcrypt + JWT), full CRUD, ML prediction, alerts, and reports', async () => {
-    const regRes = await request('POST', '/api/auth/register', {
+    const { signToken, hashToken } = require('../src/middleware/auth');
+    const opUser = new models.User({
       name: 'Test Operator',
       email: 'testoperator@waternet.local',
       password: 'SecurePassword123!',
+      role: 'operator',
     });
-    assert.equal(regRes.status, 201);
-    assert.ok(regRes.data.token);
-    const token = regRes.data.token;
+    const token = signToken(opUser);
+    opUser.activeTokenHash = hashToken(token);
+    await opUser.save();
 
-    const storedUser = await models.User.findById(regRes.data.user.id).select('+password +activeTokenHash');
+    const storedUser = await models.User.findById(opUser._id).select('+password +activeTokenHash');
     assert.notEqual(storedUser.password, 'SecurePassword123!');
     assert.ok(storedUser.activeTokenHash);
 

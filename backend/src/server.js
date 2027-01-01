@@ -1,7 +1,7 @@
 require('dotenv').config();
 const app = require('./app');
 const { connectDB, disconnectDB } = require('./config/db');
-const { ensureDemoData } = require('./seed/seedData');
+const { ensureDemoData, seedDefaultUsers } = require('./seed/seedData');
 const { closeAllClients } = require('./services/syncEvents');
 
 const PORT = process.env.PORT || 5000;
@@ -11,6 +11,14 @@ async function startServer() {
     await connectDB();
     try {
       await ensureDemoData();
+      if (
+        process.env.NODE_ENV !== 'production' &&
+        process.env.SEED_ADMIN_PASSWORD &&
+        process.env.SEED_OPERATOR_PASSWORD &&
+        process.env.SEED_TECHNICIAN_PASSWORD
+      ) {
+        await seedDefaultUsers();
+      }
     } catch (seedErr) {
       console.error('[Server] Demo data initialization warning:', seedErr.message);
     }

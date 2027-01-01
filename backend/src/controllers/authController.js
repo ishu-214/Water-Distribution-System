@@ -11,7 +11,7 @@ const { signToken, hashToken } = require('../middleware/auth');
 const { logAudit } = require('../services/auditService');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PUBLIC_ROLES = ['admin', 'operator', 'technician', 'citizen'];
+const PUBLIC_ROLES = ['citizen'];
 const ALL_ROLES = ['admin', 'operator', 'technician', 'citizen', 'engineer', 'viewer'];
 
 function setSessionCookie(res, token) {
@@ -28,7 +28,9 @@ function sanitizeUser(user) {
   return {
     id: user._id,
     name: user.name,
+    username: user.username,
     email: user.email,
+    phone: user.phone,
     role: user.role,
     department: user.department,
     isActive: user.isActive,
@@ -40,7 +42,7 @@ function sanitizeUser(user) {
 
 async function register(req, res, next) {
   try {
-    const { name, email, password, role, department } = req.body || {};
+    const { name, email, password, role, phone } = req.body || {};
 
     if (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 100) {
       return res.status(400).json({ error: 'Name must be between 2 and 100 characters' });
@@ -55,10 +57,12 @@ async function register(req, res, next) {
     }
 
     if (role !== undefined && !PUBLIC_ROLES.includes(role)) {
-      return res.status(400).json({ error: 'Public registration only supports admin, operator, technician, or citizen roles' });
+      return res.status(400).json({
+        error: 'Public registration is restricted to Citizen accounts only. Staff accounts must be created by an Administrator.',
+      });
     }
 
-    const assignedRole = PUBLIC_ROLES.includes(role) ? role : 'operator';
+    const assignedRole = 'citizen';
 
     const normalizedEmail = email.trim().toLowerCase();
     const existing = await User.exists({ email: normalizedEmail });
@@ -66,22 +70,13 @@ async function register(req, res, next) {
       return res.status(409).json({ error: 'Email is already registered' });
     }
 
-    const defaultDepartmentByRole = {
-      citizen: 'Citizen Portal',
-      technician: 'Field Maintenance',
-      admin: 'System Administration',
-      operator: 'Water Operations',
-    };
-
     const user = new User({
       name: name.trim(),
       email: normalizedEmail,
       password,
+      phone: typeof phone === 'string' && phone.trim() ? phone.trim() : undefined,
       role: assignedRole,
-      department:
-        typeof department === 'string' && department.trim()
-          ? department.trim()
-          : defaultDepartmentByRole[assignedRole] || 'Water Operations',
+      department: 'Citizen Portal',
     });
 
     const token = signToken(user);
